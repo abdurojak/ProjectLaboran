@@ -78,7 +78,9 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(SertifikatAsleb.objects.count(), 2)
 
         middleware = PenggunaLoginRequiredMiddleware(lambda request: None)
-        self.assertTrue(middleware.can_access_media(second, certs[0].berkas.url))
+        self.assertTrue(middleware.can_access_media(
+            second, middleware.internal_path(certs[0].berkas.url),
+        ))
 
     def test_number_parts_are_manual_and_month_year_automatic(self):
         self.assertEqual(format_nomor_sertifikat(self.period, 40), '40/PL.06/FTI-TIF/VI/2025')
@@ -98,8 +100,12 @@ class SertifikatAslebTests(TestCase):
         session = self.client.session
         session['pengguna_id'] = self.laboran.pk
         session.save()
-        approve = reverse('pendaftaran_asleb:certificate_template_approve', args=[self.template.pk])
-        preview = reverse('pendaftaran_asleb:certificate_template_preview', args=[self.template.pk])
+        approve = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_approve', args=[self.template.pk]),
+        )
+        preview = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_preview', args=[self.template.pk]),
+        )
         self.assertEqual(self.client.post(approve).status_code, 302)
         self.template.refresh_from_db()
         self.assertIsNone(self.template.disetujui_pada)
