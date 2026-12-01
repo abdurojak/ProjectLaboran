@@ -1,0 +1,128 @@
+from django.contrib import messages
+from django.http import HttpResponse, HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from apps.core.permissions import can_manage_lab_operations
+
+from .forms import NomorSertifikatPeriodeForm, TemplateSertifikatAslebForm
+from .models import PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .sertifikat import issue_sertificates_for_period, render_sertifikat
+
+
+def _laboran(request):
+    return can_manage_lab_operations(getattr(request, 'current_pengguna', None))
+
+
+def certificate_templates(request):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat mengelola template sertifikat.')
+    current = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
+    selected_period = (PeriodeAsleb.objects.filter(pk=request.GET.get('period')).first()
+                       if request.GET.get('period', '').isdigit() else None) or PeriodeAsleb.get_for_date()
+    return render(request, 'pendaftaran_asleb/certificate_templates.html', {
+        'form': TemplateSertifikatAslebForm(),
+        'templates': TemplateSertifikatAsleb.objects.all(),
+        'current_template': current,
+        'selected_period': selected_period,
+        'periods': PeriodeAsleb.objects.all()[:20],
+        'number_form': NomorSertifikatPeriodeForm(instance=selected_period),
+        'period_has_certificates': SertifikatAsleb.objects.filter(periode=selected_period).exists(),
+        'sample_records': RiwayatAsleb.objects.select_related('periode').order_by('-periode__tahun', '-periode__semester', 'nama')[:100],
+        'completed_periods': PeriodeAsleb.objects.filter(selesai__lt=timezone.localdate()).order_by('-tahun', '-semester')[:20],
+        'issued': SertifikatAsleb.objects.select_related('periode').order_by('-dibuat_pada')[:50],
+    })
+
+
+@require_POST
+def certificate_period_number_update(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat mengatur nomor sertifikat.')
+    period = get_object_or_404(PeriodeAsleb, pk=pk)
+    if SertifikatAsleb.objects.filter(periode=period).exists():
+        messages.error(request, 'Nomor periode tidak dapat diubah setelah ada sertifikat terbit.')
+    else:
+        form = NomorSertifikatPeriodeForm(request.POST, instance=period)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Format nomor sertifikat periode tersimpan.')
+        else:
+            messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
+    return redirect(f'{reverse("pendaftaran_asleb:certificate_templates")}?period={period.pk}')
+
+
+@require_POST
+def certificate_template_create(request):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat membuat template sertifikat.')
+    form = TemplateSertifikatAslebForm(request.POST, request.FILES)
+    if form.is_valid():
+        template = form.save(commit=False)
+        template.dibuat_oleh = request.current_pengguna
+        template.save()
+        messages.success(request, 'Template disimpan sebagai draf. Tinjau PDF sebelum menyetujuinya.')
+    else:
+        messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
+    return redirect('pendaftaran_asleb:certificate_templates')
+
+
+def certificate_template_preview(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat meninjau sertifikat.')
+    template = get_object_or_404(TemplateSertifikatAsleb, pk=pk)
+    record = None
+    if request.GET.get('record'):
+        record = get_object_or_404(RiwayatAsleb.objects.select_related('periode', 'matkul'), pk=request.GET['record'])
+    else:
+        record = RiwayatAsleb.objects.select_related('periode', 'matkul').first()
+    if record:
+        courses = list(RiwayatAsleb.objects.filter(nim=record.nim, periode=record.periode)
+                       .order_by('matkul__nama').values_list('matkul__nama', flat=True).distinct())
+        nama, nim, periode = record.nama, record.nim, record.periode
+    else:
+        periode = PeriodeAsleb.get_for_date()
+        nama, nim, courses = 'Contoh Nama Aslab', '000000000000', ['Contoh Mata Kuliah']
+    try:
+        pdf = render_sertifikat(template, nama=nama, nim=nim, periode=periode, mata_kuliah=courses)
+    except (OSError, ValueError) as exc:
+        return HttpResponse(f'Pratinjau tidak dapat dibuat: {exc}', status=400, content_type='text/plain')
+    if not template.ditinjau_pada:
+        template.ditinjau_pada = timezone.now()
+        template.save(update_fields=['ditinjau_pada'])
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = 'inline; filename="pratinjau-sertifikat.pdf"'
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@require_POST
+def certificate_template_approve(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat menyetujui template.')
+    template = get_object_or_404(TemplateSertifikatAsleb, pk=pk)
+    if not template.ditinjau_pada:
+        messages.error(request, 'Buka pratinjau PDF terlebih dahulu.')
+    elif not template.disetujui_pada:
+        template.disetujui_pada = timezone.now()
+        template.save(update_fields=['disetujui_pada'])
+        messages.success(request, 'Template disetujui untuk sertifikat berikutnya. Sertifikat lama tidak berubah.')
+    return redirect('pendaftaran_asleb:certificate_templates')
+
+
+@require_POST
+def certificate_issue_completed(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat menerbitkan sertifikat.')
+    period = get_object_or_404(PeriodeAsleb, pk=pk)
+    if period.selesai >= timezone.localdate() and not period.diakhiri_pada:
+        messages.error(request, 'Periode belum selesai.')
+    else:
+        try:
+            count = issue_sertificates_for_period(period)
+        except (OSError, ValueError) as exc:
+            messages.error(request, f'Penerbitan gagal: {exc}')
+        else:
+            messages.success(request, f'{count} sertifikat baru diterbitkan. Sertifikat yang sudah ada tetap digunakan.')
+    return redirect('pendaftaran_asleb:certificate_templates')

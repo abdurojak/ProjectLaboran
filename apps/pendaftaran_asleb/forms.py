@@ -15,6 +15,7 @@ from .models import (
     PendaftaranAsleb,
     PengaturanBiayaTransfer,
     PeriodeAsleb,
+    TemplateSertifikatAsleb,
 )
 from .utils import extract_grade_from_transcript, is_passing_grade
 
@@ -462,6 +463,71 @@ class MataKuliahAslebForm(forms.ModelForm):
                 'ada pendaftar diterima atau slot Aslab aktif.'
             )
         return capacity
+
+
+class TemplateSertifikatAslebForm(forms.ModelForm):
+    class Meta:
+        model = TemplateSertifikatAsleb
+        fields = [
+            'nama', 'judul', 'pengantar', 'keterangan', 'jabatan_penanda_tangan',
+            'nama_penanda_tangan', 'latar', 'tanda_tangan',
+        ]
+        widgets = {
+            'latar': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
+            'tanda_tangan': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        from PIL import Image, UnidentifiedImageError
+        for field in ('latar', 'tanda_tangan'):
+            upload = cleaned.get(field)
+            if not upload:
+                continue
+            if upload.size > 5 * 1024 * 1024:
+                self.add_error(field, 'Ukuran gambar maksimal 5 MB.')
+                continue
+            try:
+                image = Image.open(upload)
+                if image.format not in {'PNG', 'JPEG'}:
+                    self.add_error(field, 'Gunakan gambar PNG atau JPEG.')
+                image.verify()
+            except (UnidentifiedImageError, OSError, ValueError):
+                self.add_error(field, 'Gambar tidak valid.')
+            finally:
+                upload.seek(0)
+        if not cleaned.get('tanda_tangan'):
+            self.add_error('tanda_tangan', 'Tanda tangan kepala laboratorium wajib diunggah.')
+        return cleaned
+
+
+class NomorSertifikatPeriodeForm(forms.ModelForm):
+    class Meta:
+        model = PeriodeAsleb
+        fields = ['nomor_awal_sertifikat', 'kode_sertifikat', 'kode_unit_sertifikat']
+        labels = {
+            'nomor_awal_sertifikat': 'Nomor awal',
+            'kode_sertifikat': 'Kode sertifikat',
+            'kode_unit_sertifikat': 'Kode unit',
+        }
+
+    def clean_nomor_awal_sertifikat(self):
+        value = self.cleaned_data['nomor_awal_sertifikat']
+        if value < 1:
+            raise forms.ValidationError('Nomor awal minimal 1.')
+        return value
+
+    def clean_kode_sertifikat(self):
+        value = self.cleaned_data['kode_sertifikat'].strip()
+        if not value or not all(character.isalnum() or character in '.-' for character in value):
+            raise forms.ValidationError('Kode surat hanya boleh berisi huruf, angka, titik, dan tanda hubung.')
+        return value
+
+    def clean_kode_unit_sertifikat(self):
+        value = self.cleaned_data['kode_unit_sertifikat'].strip()
+        if not value or not all(character.isalnum() or character in '.-' for character in value):
+            raise forms.ValidationError('Kode unit hanya boleh berisi huruf, angka, titik, dan tanda hubung.')
+        return value
 
 
 def decode_signature_data(signature_data):

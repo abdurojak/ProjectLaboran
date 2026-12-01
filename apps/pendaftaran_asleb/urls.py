@@ -31,10 +31,21 @@ from .replacement_views import (
     EndAssignmentView, LimitedOpeningView, ReplacementDetailView,
     ReplacementListView, VerifyOfferView,
 )
+from .certificate_views import (
+    certificate_issue_completed, certificate_template_approve,
+    certificate_template_create, certificate_template_preview, certificate_templates,
+    certificate_period_number_update,
+)
 
 app_name = 'pendaftaran_asleb'
 
 urlpatterns = [
+    path('sertifikat/', certificate_templates, name='certificate_templates'),
+    path('sertifikat/periode/<int:pk>/nomor/', certificate_period_number_update, name='certificate_period_number_update'),
+    path('sertifikat/template/tambah/', certificate_template_create, name='certificate_template_create'),
+    path('sertifikat/template/<int:pk>/pratinjau/', certificate_template_preview, name='certificate_template_preview'),
+    path('sertifikat/template/<int:pk>/setujui/', certificate_template_approve, name='certificate_template_approve'),
+    path('sertifikat/periode/<int:pk>/terbitkan/', certificate_issue_completed, name='certificate_issue_completed'),
     path('pergantian/', ReplacementListView.as_view(), name='replacement_list'),
     path('pergantian/<int:pk>/', ReplacementDetailView.as_view(), name='replacement_detail'),
     path('pergantian/akhiri/<int:assignment_id>/', EndAssignmentView.as_view(), name='replacement_end'),

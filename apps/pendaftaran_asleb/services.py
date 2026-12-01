@@ -493,6 +493,19 @@ def sync_expired_asleb_periods(value=None):
             pengguna.role = 'mahasiswa'
             pengguna.save(update_fields=['role', 'diperbarui_pada'])
             demoted += 1
+    if affected_asleb_ids:
+        from .sertifikat import issue_sertificates_for_period
+        completed_periods = {
+            item.periode_aktif for item in expired_rows if item.periode_aktif_id
+        } | {
+            item.slot.periode for item in completing_assignments
+        }
+        for period in completed_periods:
+            try:
+                issue_sertificates_for_period(period, affected_nims)
+            except (OSError, ValueError):
+                import logging
+                logging.getLogger(__name__).exception('Penerbitan sertifikat otomatis gagal untuk periode %s', period.pk)
     return len(affected_asleb_ids), demoted
 
 

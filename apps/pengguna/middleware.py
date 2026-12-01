@@ -291,6 +291,15 @@ class PenggunaLoginRequiredMiddleware:
                 file_sertifikat=media_name,
             ).exists()
 
+        if media_name.startswith('sertifikat_asleb/'):
+            from apps.pendaftaran_asleb.models import SertifikatAsleb
+
+            if media_name.startswith(('sertifikat_asleb/terbit/', 'sertifikat_asleb/pratinjau/')):
+                return SertifikatAsleb.objects.filter(
+                    Q(berkas=media_name) | Q(pratinjau=media_name)
+                ).exists()
+            return pengguna.role == 'laboran'
+
         if media_name.startswith('pendaftaran_asleb/'):
             from apps.pendaftaran_asleb.models import PendaftaranAsleb
 

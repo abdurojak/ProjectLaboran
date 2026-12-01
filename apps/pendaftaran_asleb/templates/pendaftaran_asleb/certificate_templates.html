@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Sertifikat Aslab{% endblock %}
+{% block content %}
+<section class="mx-auto w-full max-w-5xl space-y-8">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <div><p class="text-sm font-bold text-teal-700">Pendaftaran Aslab</p><h1 class="text-2xl font-black text-slate-900">Sertifikat Aslab</h1></div>
+        <a class="btn-secondary" href="{% url 'pendaftaran_asleb:pendaftaran_list' %}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali</a>
+    </header>
+    <section class="surface-card p-5 md:p-7">
+        <h2 class="text-lg font-bold text-slate-900">Nomor sertifikat</h2>
+        <div class="mt-3 flex flex-wrap gap-2">{% for period in periods %}<a class="btn-secondary" href="{% url 'pendaftaran_asleb:certificate_templates' %}?period={{ period.pk }}">{{ period.nama }}</a>{% endfor %}</div>
+        <p class="mt-3 text-sm text-slate-600">{{ selected_period.nama }} · nomor berurutan mulai {{ selected_period.nomor_awal_sertifikat }}/{{ selected_period.kode_sertifikat }}/{{ selected_period.kode_unit_sertifikat }}/bulan Romawi/tahun.</p>
+        {% if period_has_certificates %}<p class="mt-3 text-sm font-semibold text-amber-700">Nomor periode ini sudah dibekukan karena sertifikat telah terbit.</p>{% else %}
+        <form method="post" action="{% url 'pendaftaran_asleb:certificate_period_number_update' selected_period.pk %}" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">{% csrf_token %}{% for field in number_form %}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}<button class="btn-secondary" type="submit">Simpan nomor</button></form>
+        {% endif %}
+    </section>
+    <section class="surface-card p-5 md:p-7">
+        <h2 class="text-lg font-bold text-slate-900">Template baru</h2>
+        <p class="mt-1 text-sm text-slate-600">Isi teks dan tanda tangan. Nama, NIM, mata kuliah, dan periode diambil otomatis dari data asleb. Gambar latar harus kosong pada area teks, bukan sertifikat yang sudah berisi nama.</p>
+        <form method="post" enctype="multipart/form-data" action="{% url 'pendaftaran_asleb:certificate_template_create' %}" class="mt-5 grid gap-4 md:grid-cols-2">
+            {% csrf_token %}
+            {% for field in form %}<div class="min-w-0 {% if field.name == 'pengantar' or field.name == 'keterangan' %}md:col-span-2{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<p class="mt-1 text-sm text-rose-700">{{ field.errors|join:", " }}</p>{% endif %}</div>{% endfor %}
+            <button class="btn-primary md:col-span-2" type="submit"><i data-lucide="save" class="h-4 w-4"></i>Simpan draf template</button>
+        </form>
+    </section>
+    <section>
+        <h2 class="text-lg font-bold text-slate-900">Template tersimpan</h2>
+        <div class="mt-3 space-y-3">{% for template in templates %}
+            <div class="surface-card min-w-0 p-5">
+                <div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="font-bold text-slate-900">{{ template.nama }}</h3><p class="text-sm text-slate-600">{{ template.nama_penanda_tangan }} · {{ template.dibuat_pada|date:"d M Y" }}</p></div><span class="text-sm font-semibold {% if template.pk == current_template.pk %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if template.pk == current_template.pk %}Aktif{% elif template.disetujui_pada %}Pernah disetujui{% else %}Draf{% endif %}</span></div>
+                <div class="mt-4 flex flex-wrap items-end gap-3">
+                    <form action="{% url 'pendaftaran_asleb:certificate_template_preview' template.pk %}" method="get" target="_blank" class="flex flex-wrap items-end gap-2"><div><label for="sample-{{ template.pk }}">Contoh asleb</label><select id="sample-{{ template.pk }}" name="record"><option value="">Contoh data</option>{% for sample in sample_records %}<option value="{{ sample.pk }}">{{ sample.nama }} · {{ sample.periode.nama }}</option>{% endfor %}</select></div><button class="btn-secondary" type="submit"><i data-lucide="eye" class="h-4 w-4"></i>Pratinjau PDF</button></form>
+                    {% if template.ditinjau_pada %}<form method="post" action="{% url 'pendaftaran_asleb:certificate_template_approve' template.pk %}">{% csrf_token %}<button class="btn-primary" type="submit"><i data-lucide="badge-check" class="h-4 w-4"></i>Setujui dan aktifkan</button></form>{% endif %}
+                </div>
+            </div>
+        {% empty %}<p class="text-sm text-slate-600">Belum ada template.</p>{% endfor %}</div>
+    </section>
+    <section class="surface-card p-5 md:p-7">
+        <h2 class="text-lg font-bold text-slate-900">Periode selesai</h2>
+        <p class="mt-1 text-sm text-slate-600">Sertifikat diterbitkan otomatis ketika periode berakhir. Gunakan tombol ini untuk menerbitkan periode lama setelah template disetujui atau mengulang email yang belum berhasil.</p>
+        <div class="mt-4 flex flex-wrap gap-2">{% for period in completed_periods %}<form method="post" action="{% url 'pendaftaran_asleb:certificate_issue_completed' period.pk %}">{% csrf_token %}<button class="btn-secondary" type="submit">{{ period.nama }}</button></form>{% empty %}<p class="text-sm text-slate-600">Belum ada periode selesai.</p>{% endfor %}</div>
+    </section>
+    <section class="surface-card p-5 md:p-7">
+        <h2 class="text-lg font-bold text-slate-900">Arsip sertifikat</h2>
+        <div class="mt-4 divide-y divide-slate-200">{% for certificate in issued %}<div class="flex flex-wrap items-center justify-between gap-3 py-3"><div class="min-w-0"><p class="font-semibold text-slate-900">{{ certificate.nama }} · {{ certificate.nim }}</p><p class="break-words text-sm text-slate-600">{{ certificate.nomor }} · {{ certificate.periode.nama }} · {{ certificate.mata_kuliah }} · {% if certificate.dikirim_pada %}Email terkirim{% else %}Email belum terkirim{% endif %}</p></div><a class="btn-secondary" href="{{ certificate.berkas.url }}" target="_blank" rel="noopener"><i data-lucide="file-down" class="h-4 w-4"></i>PDF</a></div>{% empty %}<p class="text-sm text-slate-600">Belum ada sertifikat terbit.</p>{% endfor %}</div>
+    </section>
+</section>
+{% endblock %}

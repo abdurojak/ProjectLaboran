@@ -120,6 +120,9 @@ class PeriodeAsleb(models.Model):
     selesai = models.DateField()
     pendaftaran_mulai = models.DateField()
     pendaftaran_selesai = models.DateField()
+    nomor_awal_sertifikat = models.PositiveIntegerField(default=1)
+    kode_sertifikat = models.CharField(max_length=40, default='PL.06')
+    kode_unit_sertifikat = models.CharField(max_length=40, default='FTI-TIF')
     diakhiri_pada = models.DateTimeField(blank=True, null=True)
     diakhiri_oleh = models.ForeignKey(
         'pengguna.Pengguna',
@@ -383,6 +386,48 @@ class RiwayatAsleb(models.Model):
 
     def __str__(self):
         return f'{self.nama} - {self.matkul} - {self.periode}'
+
+
+class TemplateSertifikatAsleb(models.Model):
+    nama = models.CharField(max_length=120)
+    judul = models.CharField(max_length=100, default='SERTIFIKAT')
+    pengantar = models.CharField(max_length=250, default='Universitas Trisakti memberikan penghargaan kepada')
+    keterangan = models.CharField(max_length=250, default='Atas partisipasinya sebagai Asisten Laboratorium')
+    jabatan_penanda_tangan = models.CharField(max_length=120, default='Kepala Laboratorium')
+    nama_penanda_tangan = models.CharField(max_length=150)
+    latar = models.ImageField(upload_to='sertifikat_asleb/template/', blank=True)
+    tanda_tangan = models.ImageField(upload_to='sertifikat_asleb/tanda_tangan/', blank=True)
+    ditinjau_pada = models.DateTimeField(null=True, blank=True)
+    disetujui_pada = models.DateTimeField(null=True, blank=True)
+    dibuat_oleh = models.ForeignKey('pengguna.Pengguna', on_delete=models.PROTECT)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-dibuat_pada', '-pk']
+
+    def __str__(self):
+        return self.nama
+
+
+class SertifikatAsleb(models.Model):
+    nim = models.CharField(max_length=30)
+    nama = models.CharField(max_length=150)
+    periode = models.ForeignKey(PeriodeAsleb, on_delete=models.PROTECT)
+    template = models.ForeignKey(TemplateSertifikatAsleb, on_delete=models.PROTECT)
+    mata_kuliah = models.TextField()
+    nomor_urut = models.PositiveIntegerField()
+    nomor = models.CharField(max_length=120, unique=True)
+    berkas = models.FileField(upload_to='sertifikat_asleb/terbit/')
+    pratinjau = models.ImageField(upload_to='sertifikat_asleb/pratinjau/', blank=True)
+    dikirim_pada = models.DateTimeField(null=True, blank=True)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['nim', 'periode'], name='unique_sertifikat_asleb_nim_periode'),
+            models.UniqueConstraint(fields=['periode', 'nomor_urut'], name='unique_sertifikat_asleb_nomor_periode'),
+        ]
+        ordering = ['-periode__tahun', '-periode__semester', 'nama']
 
 
 class KeputusanSeleksiAsleb(models.Model):

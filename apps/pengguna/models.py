@@ -193,6 +193,10 @@ class PengalamanPengguna(models.Model):
         upload_to='pengguna/sertifikat/',
         blank=True,
     )
+    sertifikat_asleb = models.ForeignKey(
+        'pendaftaran_asleb.SertifikatAsleb', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='pengalaman',
+    )
     tanggal_mulai = models.DateField()
     tanggal_selesai = models.DateField(blank=True, null=True)
     masih_berjalan = models.BooleanField(default=False)
