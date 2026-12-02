@@ -15,7 +15,7 @@ from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
 from apps.ruangan.models import RuanganLab
 
 from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, SertifikatAsleb, TemplateSertifikatAsleb
-from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period
+from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, render_sertifikat
 
 
 class SertifikatAslebTests(TestCase):
@@ -90,6 +90,22 @@ class SertifikatAslebTests(TestCase):
 
     def test_number_parts_are_manual_and_month_year_automatic(self):
         self.assertEqual(format_nomor_sertifikat(self.period, 40), '40/PL.06/FTI-TIF/VI/2025')
+
+    def test_modern_design_renders_dynamic_fields_without_background_image(self):
+        self.template.gaya = 'modern'
+        self.template.warna_utama = '#173579'
+        self.template.warna_aksen = '#e8ad16'
+        self.template.save(update_fields=['gaya', 'warna_utama', 'warna_aksen'])
+        pdf = render_sertifikat(
+            self.template, nama='Aslab Contoh', nim='0642201401',
+            periode=self.period, mata_kuliah=['Pemrograman'], laboratorium=self.lab,
+        )
+        document = pypdfium2.PdfDocument(pdf)
+        text = document[0].get_textpage().get_text_range()
+        self.assertIn('Aslab Contoh', text)
+        self.assertIn('0642201401', text)
+        self.assertIn('Pemrograman', text)
+        document.close()
 
     def test_backfill_creates_missing_experience(self):
         user = self._user('0642201403', 'Aslab Lama')

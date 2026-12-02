@@ -469,15 +469,22 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
     class Meta:
         model = TemplateSertifikatAsleb
         fields = [
-            'nama', 'judul', 'pengantar', 'keterangan',
+            'nama', 'gaya', 'warna_utama', 'warna_aksen', 'judul', 'pengantar', 'keterangan',
             'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri',
             'tanda_tangan_kiri', 'latar',
         ]
         widgets = {
+            'warna_utama': forms.TextInput(attrs={'type': 'color'}),
+            'warna_aksen': forms.TextInput(attrs={'type': 'color'}),
             'latar': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
             'tanda_tangan_kiri': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
         }
         labels = {
+            'nama': 'Nama template',
+            'gaya': 'Desain',
+            'warna_utama': 'Warna utama',
+            'warna_aksen': 'Warna aksen',
+            'latar': 'Gambar latar opsional (tanpa teks)',
             'jabatan_penanda_tangan_kiri': 'Jabatan penanda tangan kiri',
             'nama_penanda_tangan_kiri': 'Nama penanda tangan kiri',
             'tanda_tangan_kiri': 'Tanda tangan kiri',
@@ -507,6 +514,19 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
         if not cleaned.get('tanda_tangan_kiri'):
             self.add_error('tanda_tangan_kiri', 'Tanda tangan kiri wajib diunggah.')
         return cleaned
+
+    def clean_warna_utama(self):
+        return self._clean_hex_color('warna_utama')
+
+    def clean_warna_aksen(self):
+        return self._clean_hex_color('warna_aksen')
+
+    def _clean_hex_color(self, field):
+        import re
+        value = self.cleaned_data[field]
+        if not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
+            raise forms.ValidationError('Pilih warna yang valid.')
+        return value.lower()
 
 
 class TandaTanganKepalaLabForm(forms.ModelForm):

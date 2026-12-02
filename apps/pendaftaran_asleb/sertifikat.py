@@ -9,6 +9,7 @@ from django.utils import timezone
 from PIL import Image
 from reportlab.lib.utils import ImageReader
 from reportlab.lib.utils import simpleSplit
+from reportlab.lib.colors import HexColor
 from reportlab.pdfgen import canvas
 
 from apps.core.emails import send_branded_email
@@ -49,13 +50,29 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
         with template.latar.open('rb') as background:
             pdf.drawImage(ImageReader(background), 0, 0, width, height)
     else:
+        primary = HexColor(template.warna_utama)
+        accent = HexColor(template.warna_aksen)
         pdf.setFillColorRGB(1, 1, 1)
         pdf.rect(0, 0, width, height, fill=1, stroke=0)
-        pdf.setStrokeColorRGB(.05, .37, .39)
-        pdf.setLineWidth(3)
-        pdf.rect(25, 25, width - 50, height - 50, fill=0, stroke=1)
+        if template.gaya == 'modern':
+            pdf.setFillColor(primary)
+            pdf.rect(0, height - 22, width, 22, fill=1, stroke=0)
+            pdf.rect(0, 0, width, 12, fill=1, stroke=0)
+            pdf.setFillColor(accent)
+            pdf.rect(0, height - 28, width, 6, fill=1, stroke=0)
+            pdf.setStrokeColor(primary)
+            pdf.setLineWidth(1)
+            pdf.line(120, 275, width - 120, 275)
+        else:
+            pdf.setStrokeColor(primary)
+            pdf.setLineWidth(3)
+            pdf.rect(25, 25, width - 50, height - 50, fill=0, stroke=1)
+            pdf.setStrokeColor(accent)
+            pdf.setLineWidth(2)
+            pdf.rect(34, 34, width - 68, height - 68, fill=0, stroke=1)
+            pdf.line(130, 322, width - 130, 322)
 
-    pdf.setFillColorRGB(.08, .12, .24)
+    pdf.setFillColor(HexColor(template.warna_utama))
     for value, y, font, size, lines in (
         (template.judul, 488, 'Helvetica-Bold', 36, 1),
         (f'Nomor: {nomor or format_nomor_sertifikat(periode, periode.nomor_awal_sertifikat)}', 457, 'Helvetica', 12, 1),

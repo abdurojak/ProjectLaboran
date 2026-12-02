@@ -389,7 +389,11 @@ class RiwayatAsleb(models.Model):
 
 
 class TemplateSertifikatAsleb(models.Model):
+    GAYA_CHOICES = [('klasik', 'Klasik'), ('modern', 'Modern')]
     nama = models.CharField(max_length=120)
+    gaya = models.CharField(max_length=12, choices=GAYA_CHOICES, default='klasik')
+    warna_utama = models.CharField(max_length=7, default='#173579')
+    warna_aksen = models.CharField(max_length=7, default='#e8ad16')
     judul = models.CharField(max_length=100, default='SERTIFIKAT')
     pengantar = models.CharField(max_length=250, default='Universitas Trisakti memberikan penghargaan kepada')
     keterangan = models.CharField(max_length=250, default='Atas partisipasinya sebagai Asisten Laboratorium')
