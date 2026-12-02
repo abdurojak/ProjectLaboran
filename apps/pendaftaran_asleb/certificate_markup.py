@@ -41,9 +41,32 @@ footer { margin: 16mm 8% 0; display: flex; justify-content: space-between; }
 TOKENS = {
     'judul', 'nomor_sertifikat', 'pengantar', 'nama', 'nim', 'keterangan',
     'mata_kuliah', 'periode', 'jabatan_kajur', 'nama_kajur', 'ttd_kajur',
-    'laboratorium', 'nama_kepala_lab', 'ttd_kepala_lab', 'latar',
+    'laboratorium', 'nama_kepala_lab', 'ttd_kepala_lab', 'latar', 'background_sertifikat',
 }
 TOKEN_PATTERN = re.compile(r'{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}')
+STYLE_PATTERN = re.compile(r'<style\s*>(.*?)</style\s*>', re.IGNORECASE | re.DOTALL)
+CSS_BACKGROUND_PATTERN = re.compile(
+    r'url\s*\(\s*([\'\"]?)\s*{{\s*(?:latar|background_sertifikat)\s*}}\s*\1\s*\)',
+    re.IGNORECASE,
+)
+
+
+def combine_certificate_code(markup, stylesheet):
+    return f'<style>\n{stylesheet.strip()}\n</style>\n\n{markup.strip()}'
+
+
+def split_certificate_code(code):
+    matches = list(STYLE_PATTERN.finditer(code))
+    if len(matches) != 1:
+        raise ValueError('Kode sertifikat harus memiliki tepat satu blok <style>...</style>.')
+    match = matches[0]
+    stylesheet = match.group(1).strip()
+    markup = (code[:match.start()] + code[match.end():]).strip()
+    markup = re.sub(r'<!doctype\s+html\s*>', '', markup, flags=re.IGNORECASE)
+    markup = re.sub(r'</?(?:html|head|body)(?:\s[^>]*)?>', '', markup, flags=re.IGNORECASE).strip()
+    if not markup or not stylesheet:
+        raise ValueError('HTML dan CSS tidak boleh kosong.')
+    return markup, stylesheet
 
 
 class _SafeMarkupParser(HTMLParser):
@@ -59,7 +82,7 @@ class _SafeMarkupParser(HTMLParser):
         for name, value in attrs:
             if name not in self.allowed_attributes:
                 raise ValueError(f'Atribut HTML {name} tidak diizinkan.')
-            if name == 'src' and (tag != 'img' or value not in {'{{ttd_kajur}}', '{{ttd_kepala_lab}}', '{{latar}}'}):
+            if name == 'src' and (tag != 'img' or value not in {'{{ttd_kajur}}', '{{ttd_kepala_lab}}', '{{latar}}', '{{background_sertifikat}}'}):
                 raise ValueError('Gambar eksternal tidak diizinkan.')
 
     handle_startendtag = handle_starttag
@@ -73,8 +96,11 @@ def validate_certificate_markup(markup, stylesheet):
         raise ValueError('Format placeholder tidak valid.')
     parser = _SafeMarkupParser()
     parser.feed(markup)
-    if re.search(r'@import\b|@font-face\b|url\s*\(', stylesheet, re.IGNORECASE):
+    css_without_backgrounds = CSS_BACKGROUND_PATTERN.sub('', stylesheet)
+    if re.search(r'@import\b|@font-face\b|url\s*\(', css_without_backgrounds, re.IGNORECASE):
         raise ValueError('CSS tidak boleh mengambil aset eksternal.')
+    if '{{' in css_without_backgrounds or '}}' in css_without_backgrounds:
+        raise ValueError('Placeholder CSS tidak dikenal.')
     if re.search(r'</\s*style\b|<\s*script\b', stylesheet, re.IGNORECASE):
         raise ValueError('CSS tidak valid.')
     if 'expression(' in stylesheet.lower():
@@ -95,3 +121,7 @@ def image_data_url(field):
 
 def render_markup(markup, values):
     return TOKEN_PATTERN.sub(lambda match: html.escape(str(values[match.group(1)]), quote=True), markup)
+
+
+def render_stylesheet(stylesheet, values):
+    return TOKEN_PATTERN.sub(lambda match: values[match.group(1)], stylesheet)

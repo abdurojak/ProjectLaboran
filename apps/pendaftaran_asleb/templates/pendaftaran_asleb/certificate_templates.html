@@ -30,10 +30,10 @@
     </section>
     <section class="surface-card p-5 md:p-7">
         <h2 class="text-lg font-bold text-slate-900">{% if editing_draft %}Ubah draf: {{ editing_draft.nama }}{% else %}Template baru{% endif %}</h2>
-        <p class="mt-1 text-sm text-slate-600">Edit HTML dan CSS di bawah. Gunakan placeholder seperti <code>&#123;&#123;nama&#125;&#125;</code> dan <code>&#123;&#123;nim&#125;&#125;</code>; data asleb akan menggantikannya saat PDF dibuat.</p>
+        <p class="mt-1 text-sm text-slate-600">Tulis CSS di dalam <code>&lt;style&gt;...&lt;/style&gt;</code>, lalu HTML di bawahnya. Placeholder <code>&#123;&#123;nama&#125;&#125;</code>, <code>&#123;&#123;nim&#125;&#125;</code>, dan <code>&#123;&#123;background_sertifikat&#125;&#125;</code> diisi otomatis.</p>
         <form id="certificate-editor" method="post" enctype="multipart/form-data" action="{% if editing_draft %}{% url 'pendaftaran_asleb:certificate_template_update' editing_draft.pk %}{% else %}{% url 'pendaftaran_asleb:certificate_template_create' %}{% endif %}" class="mt-5 grid gap-4 md:grid-cols-2">
             {% csrf_token %}
-            {% for field in form %}<div class="min-w-0 {% if field.name == 'pengantar' or field.name == 'keterangan' %}md:col-span-2{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<p class="mt-1 text-sm text-rose-700">{{ field.errors|join:", " }}</p>{% endif %}</div>{% endfor %}
+            {% for field in form %}<div class="min-w-0 {% if field.name == 'kode_template' or field.name == 'pengantar' or field.name == 'keterangan' %}md:col-span-2{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<p class="mt-1 text-sm text-rose-700">{{ field.errors|join:", " }}</p>{% endif %}</div>{% endfor %}
             <div class="md:col-span-2 min-w-0">
                 <div class="mb-2 flex items-center justify-between gap-2"><h3 class="font-semibold text-slate-900">Pratinjau HTML/CSS</h3><span class="text-xs text-slate-500">PDF final ditinjau setelah draf disimpan</span></div>
                 <div id="certificate-preview-frame" class="relative mx-auto aspect-[297/210] w-full max-w-[842px] overflow-hidden border border-slate-200 bg-white shadow-sm">
@@ -73,7 +73,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const frame = document.getElementById('certificate-preview-frame');
     if (!form || !preview || !frame) return;
     const escapeText = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let backgroundData = '';
     function update() {
+        const code = form.elements.namedItem('kode_template').value;
+        const style = code.match(/<style\s*>([\s\S]*?)<\/style\s*>/i);
+        if (!style) {
+            preview.srcdoc = '<p style="font:16px sans-serif;padding:24px">Tambahkan blok &lt;style&gt;...&lt;/style&gt; untuk pratinjau.</p>';
+            return;
+        }
         const values = {
             judul: form.elements.namedItem('judul').value,
             nomor_sertifikat: '40/PL.06/FTI-TIF/XII/2026',
@@ -84,15 +91,28 @@ document.addEventListener('DOMContentLoaded', () => {
             jabatan_kajur: form.elements.namedItem('jabatan_penanda_tangan_kiri').value,
             nama_kajur: form.elements.namedItem('nama_penanda_tangan_kiri').value,
             ttd_kajur: '', laboratorium: 'Laboratorium Pemrograman',
-            nama_kepala_lab: 'Nama kepala lab', ttd_kepala_lab: '', latar: '',
+            nama_kepala_lab: 'Nama kepala lab', ttd_kepala_lab: '',
+            latar: backgroundData, background_sertifikat: backgroundData,
         };
-        const markup = form.elements.namedItem('markup_html').value.replace(/{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}/g, (match, key) => escapeText(values[key] ?? match));
-        const css = form.elements.namedItem('stylesheet_css').value.replace(/<\/style/gi, '<\\/style');
+        const markup = code.replace(style[0], '')
+            .replace(/<!doctype\s+html\s*>/gi, '')
+            .replace(/<\/?(?:html|head|body)(?:\s[^>]*)?>/gi, '')
+            .replace(/{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}/g, (match, key) => escapeText(values[key] ?? match));
+        const css = style[1].replace(/{{\s*(background_sertifikat|latar)\s*}}/g, backgroundData).replace(/<\/style/gi, '<\\/style');
         preview.srcdoc = '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"><style>' + css + '</style></head><body>' + markup + '</body></html>';
     }
     let scheduled;
     form.addEventListener('input', () => { clearTimeout(scheduled); scheduled = setTimeout(update, 250); });
     form.addEventListener('change', update);
+    const backgroundInput = form.elements.namedItem('latar');
+    backgroundInput.addEventListener('change', () => {
+        const file = backgroundInput.files[0];
+        if (!file) { backgroundData = ''; update(); return; }
+        if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 5 * 1024 * 1024) return;
+        const reader = new FileReader();
+        reader.onload = () => { backgroundData = reader.result; update(); };
+        reader.readAsDataURL(file);
+    });
     const resize = () => { preview.style.transform = 'scale(' + (frame.clientWidth / 1123) + ')'; };
     new ResizeObserver(resize).observe(frame);
     resize();

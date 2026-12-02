@@ -466,30 +466,32 @@ class MataKuliahAslebForm(forms.ModelForm):
 
 
 class TemplateSertifikatAslebForm(forms.ModelForm):
+    kode_template = forms.CharField(
+        label='Kode sertifikat (HTML + CSS)',
+        widget=forms.Textarea(attrs={'rows': 28, 'spellcheck': 'false', 'class': 'w-full font-mono text-sm'}),
+    )
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if not self.is_bound and not self.instance.pk:
-            from .certificate_markup import DEFAULT_CSS, DEFAULT_HTML
-            self.fields['markup_html'].initial = DEFAULT_HTML
-            self.fields['stylesheet_css'].initial = DEFAULT_CSS
+        if not self.is_bound:
+            from .certificate_markup import DEFAULT_CSS, DEFAULT_HTML, combine_certificate_code
+            html = self.instance.markup_html or DEFAULT_HTML
+            css = self.instance.stylesheet_css or DEFAULT_CSS
+            self.fields['kode_template'].initial = combine_certificate_code(html, css)
 
     class Meta:
         model = TemplateSertifikatAsleb
         fields = [
-            'nama', 'markup_html', 'stylesheet_css', 'judul', 'pengantar', 'keterangan',
+            'nama', 'kode_template', 'judul', 'pengantar', 'keterangan',
             'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri',
             'tanda_tangan_kiri', 'latar',
         ]
         widgets = {
-            'markup_html': forms.Textarea(attrs={'rows': 18, 'spellcheck': 'false', 'class': 'font-mono text-sm'}),
-            'stylesheet_css': forms.Textarea(attrs={'rows': 16, 'spellcheck': 'false', 'class': 'font-mono text-sm'}),
             'latar': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
             'tanda_tangan_kiri': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
         }
         labels = {
             'nama': 'Nama template',
-            'markup_html': 'HTML sertifikat',
-            'stylesheet_css': 'CSS sertifikat',
             'latar': 'Gambar latar opsional (tanpa teks)',
             'jabatan_penanda_tangan_kiri': 'Jabatan penanda tangan kiri',
             'nama_penanda_tangan_kiri': 'Nama penanda tangan kiri',
@@ -521,19 +523,32 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
             self.add_error('nama_penanda_tangan_kiri', 'Nama penanda tangan kiri wajib diisi.')
         if not cleaned.get('tanda_tangan_kiri'):
             self.add_error('tanda_tangan_kiri', 'Tanda tangan kiri wajib diunggah.')
-        html = cleaned.get('markup_html', '')
-        css = cleaned.get('stylesheet_css', '')
-        if not html or not css:
-            self.add_error('markup_html', 'HTML dan CSS wajib diisi.')
+        from .certificate_markup import split_certificate_code, validate_certificate_markup
+        code = cleaned.get('kode_template', '')
+        try:
+            html, css = split_certificate_code(code)
+        except ValueError as exc:
+            self.add_error('kode_template', str(exc))
+            return cleaned
         if len(html) > 30000 or len(css) > 20000:
-            self.add_error('markup_html', 'Template terlalu panjang.')
-        if html:
-            from .certificate_markup import validate_certificate_markup
+            self.add_error('kode_template', 'Template terlalu panjang.')
+        else:
             try:
                 validate_certificate_markup(html, css)
             except ValueError as exc:
-                self.add_error('markup_html', str(exc))
+                self.add_error('kode_template', str(exc))
+        cleaned['markup_html'] = html
+        cleaned['stylesheet_css'] = css
         return cleaned
+
+    def save(self, commit=True):
+        template = super().save(commit=False)
+        template.markup_html = self.cleaned_data['markup_html']
+        template.stylesheet_css = self.cleaned_data['stylesheet_css']
+        if commit:
+            template.save()
+            self.save_m2m()
+        return template
 
 class TandaTanganKepalaLabForm(forms.ModelForm):
     class Meta:

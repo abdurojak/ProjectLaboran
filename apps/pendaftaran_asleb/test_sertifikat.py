@@ -15,7 +15,10 @@ from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
 from apps.ruangan.models import RuanganLab
 
 from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, SertifikatAsleb, TemplateSertifikatAsleb
-from .certificate_markup import DEFAULT_CSS, DEFAULT_HTML, render_markup, validate_certificate_markup
+from .certificate_markup import (
+    DEFAULT_CSS, DEFAULT_HTML, combine_certificate_code, render_markup,
+    render_stylesheet, split_certificate_code, validate_certificate_markup,
+)
 from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, render_sertifikat
 
 
@@ -94,6 +97,21 @@ class SertifikatAslebTests(TestCase):
 
     def test_markup_placeholders_are_escaped_and_external_content_rejected(self):
         validate_certificate_markup(DEFAULT_HTML, DEFAULT_CSS)
+        combined = combine_certificate_code(DEFAULT_HTML, DEFAULT_CSS)
+        self.assertEqual(split_certificate_code(combined), (DEFAULT_HTML, DEFAULT_CSS.strip()))
+        background_html = DEFAULT_HTML + '<img src="{{background_sertifikat}}" width="10" height="10">'
+        background_css = DEFAULT_CSS + '.stamp { background-image: url("{{background_sertifikat}}"); }'
+        validate_certificate_markup(background_html, background_css)
+        self.assertIn('src="data:image/png;base64,abc"', render_markup(background_html, {
+            key: 'data:image/png;base64,abc' if key == 'background_sertifikat' else 'Contoh'
+            for key in ('judul', 'nomor_sertifikat', 'pengantar', 'nama', 'nim',
+                        'keterangan', 'mata_kuliah', 'periode', 'jabatan_kajur',
+                        'nama_kajur', 'ttd_kajur', 'laboratorium',
+                        'nama_kepala_lab', 'ttd_kepala_lab', 'background_sertifikat')
+        }))
+        self.assertIn('data:image/png;base64,abc', render_stylesheet(background_css, {
+            'background_sertifikat': 'data:image/png;base64,abc',
+        }))
         markup = render_markup(DEFAULT_HTML, {
             key: '<script>alert(1)</script>' if key == 'nama' else 'Contoh'
             for key in ('judul', 'nomor_sertifikat', 'pengantar', 'nama', 'nim',
@@ -124,6 +142,22 @@ class SertifikatAslebTests(TestCase):
         self.assertIn('Aslab Contoh', text)
         self.assertIn('0642201401', text)
         self.assertIn('Kepala Pemrograman', text)
+        document.close()
+
+    def test_background_alias_is_rendered_in_pdf(self):
+        with self.template.tanda_tangan_kiri.open('rb') as image:
+            content = image.read()
+        self.template.latar.save('latar.png', ContentFile(content), save=False)
+        self.template.markup_html = DEFAULT_HTML + '<img src="{{background_sertifikat}}" width="10" height="10">'
+        self.template.stylesheet_css = DEFAULT_CSS + '.stamp { background-image: url("{{background_sertifikat}}"); }'
+        self.template.save()
+        pdf = render_sertifikat(
+            self.template, nama='Aslab Contoh', nim='0642201401',
+            periode=self.period, mata_kuliah=['Pemrograman'], laboratorium=self.lab,
+        )
+        document = pypdfium2.PdfDocument(pdf)
+        self.assertEqual(len(document), 1)
+        self.assertIn('Aslab Contoh', document[0].get_textpage().get_text_range())
         document.close()
 
     def test_modern_design_renders_dynamic_fields_without_background_image(self):
@@ -184,8 +218,8 @@ class SertifikatAslebTests(TestCase):
             reverse('pendaftaran_asleb:certificate_template_update', args=[self.template.pk]),
         )
         response = self.client.post(url, {
-            'nama': 'Template HTML Baru', 'markup_html': DEFAULT_HTML,
-            'stylesheet_css': DEFAULT_CSS, 'judul': 'SERTIFIKAT',
+            'nama': 'Template HTML Baru', 'kode_template': combine_certificate_code(DEFAULT_HTML, DEFAULT_CSS),
+            'judul': 'SERTIFIKAT',
             'pengantar': 'Universitas Trisakti memberikan penghargaan kepada',
             'keterangan': 'Atas partisipasinya sebagai Asisten Laboratorium',
             'jabatan_penanda_tangan_kiri': 'Ketua Jurusan Teknik Informatika',
@@ -205,8 +239,7 @@ class SertifikatAslebTests(TestCase):
         )
         response = self.client.post(url, {
             'nama': 'Template belum valid',
-            'markup_html': DEFAULT_HTML + '<script>alert(1)</script>',
-            'stylesheet_css': DEFAULT_CSS,
+            'kode_template': combine_certificate_code(DEFAULT_HTML + '<script>alert(1)</script>', DEFAULT_CSS),
         })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Elemen HTML &lt;script&gt; tidak diizinkan.')
@@ -252,6 +285,10 @@ class SertifikatAslebTests(TestCase):
         )
         self.assertContains(self.client.get(page), 'Kepala laboratorium')
         self.assertContains(self.client.get(page), self.lab.nama)
+        page_response = self.client.get(page)
+        self.assertContains(page_response, 'name="kode_template"')
+        self.assertNotContains(page_response, 'name="markup_html"')
+        self.assertNotContains(page_response, 'name="stylesheet_css"')
         url = PenggunaLoginRequiredMiddleware.internal_path(
             reverse('pendaftaran_asleb:certificate_head_update', args=[self.lab.pk]),
         )

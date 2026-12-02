@@ -38,12 +38,14 @@ def _certificate_templates_page(request, form=None, draft_override=None):
     if form is None:
         form = TemplateSertifikatAslebForm(instance=draft) if draft else TemplateSertifikatAslebForm()
     if copied and not form.is_bound:
-        for field in ('nama', 'markup_html', 'stylesheet_css', 'judul', 'pengantar', 'keterangan',
+        for field in ('nama', 'judul', 'pengantar', 'keterangan',
                       'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri'):
             value = getattr(copied, field)
-            if field in {'markup_html', 'stylesheet_css'} and not value:
-                continue
             form.fields[field].initial = value
+        from .certificate_markup import DEFAULT_CSS, DEFAULT_HTML, combine_certificate_code
+        form.fields['kode_template'].initial = combine_certificate_code(
+            copied.markup_html or DEFAULT_HTML, copied.stylesheet_css or DEFAULT_CSS,
+        )
         form.fields['nama'].initial = f'{copied.nama} - salinan'
     return render(request, 'pendaftaran_asleb/certificate_templates.html', {
         'form': form,

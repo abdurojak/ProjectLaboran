@@ -16,7 +16,7 @@ from apps.core.emails import send_branded_email
 from apps.pengguna.models import PengalamanPengguna, Pengguna
 
 from .models import PendaftaranAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
-from .certificate_markup import image_data_url, render_markup, validate_certificate_markup
+from .certificate_markup import image_data_url, render_markup, render_stylesheet, validate_certificate_markup
 
 
 def _draw_text(pdf, text, *, y, font, maximum, width, lines=1, x=421):
@@ -61,6 +61,7 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
             'ttd_kepala_lab': image_data_url(laboratorium.tanda_tangan_kepala_lab),
             'latar': image_data_url(template.latar),
         }
+        values['background_sertifikat'] = values['latar']
 
         def deny_external_assets(url, *args, **kwargs):
             if url.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,')):
@@ -68,10 +69,11 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
             raise ValueError('Aset eksternal tidak diizinkan pada sertifikat.')
 
         markup = render_markup(template.markup_html, values)
+        stylesheet = render_stylesheet(template.stylesheet_css, values)
         document = BytesIO()
         try:
             result = pisa.CreatePDF(
-                '<html><head><meta charset="utf-8"><style>' + template.stylesheet_css +
+                '<html><head><meta charset="utf-8"><style>' + stylesheet +
                 '</style></head><body>' + markup + '</body></html>',
                 dest=document, link_callback=deny_external_assets, raise_exception=True,
             )
