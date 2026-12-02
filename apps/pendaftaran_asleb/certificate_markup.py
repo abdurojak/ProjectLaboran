@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 
 
 DEFAULT_HTML = '''<main class="certificate">
-  <header class="brand">UNIVERSITAS TRISAKTI <span>FTI</span></header>
+  <table class="brand"><tr><td>UNIVERSITAS TRISAKTI</td><td align="right">FTI</td></tr></table>
   <h1>{{judul}}</h1>
   <p class="number">Nomor: {{nomor_sertifikat}}</p>
   <p class="intro">{{pengantar}}</p>
@@ -21,9 +21,9 @@ DEFAULT_HTML = '''<main class="certificate">
 
 DEFAULT_CSS = '''@page { size: A4 landscape; margin: 0; }
 body { margin: 0; font-family: Arial, sans-serif; color: #173579; }
-.certificate { padding: 10mm 16mm; border-top: 5mm solid #173579; text-align: center; background: white; }
-.brand { font-size: 15pt; font-weight: bold; text-align: center; letter-spacing: 1px; }
-.brand span { padding-left: 12mm; }
+.certificate { padding: 10mm 16mm; text-align: center; background: white; }
+.brand { width: 100%; background-color: #173579; color: white; font-size: 15pt; font-weight: bold; letter-spacing: 1px; }
+.brand td { padding: 5mm 8mm; }
 h1 { font-size: 34pt; margin: 8mm 0 1mm; }
 .number { font-size: 10pt; margin: 0; }
 .intro { font-size: 14pt; margin: 7mm 0 0; }
@@ -31,7 +31,7 @@ h2 { font-size: 30pt; margin: 9mm 0 2mm; }
 .nim { font-size: 15pt; margin: 0; }
 .description { font-size: 15pt; font-weight: bold; margin: 9mm 0 0; }
 .course { font-size: 13pt; line-height: 1.5; margin: 3mm 0 0; }
-footer { margin-top: 16mm; display: flex; justify-content: space-between; }
+footer { margin: 16mm 8% 0; display: flex; justify-content: space-between; }
 .signer { width: 42%; text-align: center; font-size: 10pt; }
 .signer p { margin: 0; min-height: 10mm; }
 .signer img { display: block; width: 45mm; height: 17mm; margin: 0 auto; }
