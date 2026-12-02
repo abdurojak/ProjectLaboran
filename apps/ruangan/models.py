@@ -13,6 +13,9 @@ class RuanganLab(models.Model):
     nama = models.CharField(max_length=150)
     kode = models.CharField(max_length=30, unique=True)
     kepala_lab = models.CharField('Kepala Lab', max_length=150, blank=True)
+    tanda_tangan_kepala_lab = models.ImageField(
+        'Tanda tangan Kepala Lab', upload_to='sertifikat_asleb/kepala_lab/', blank=True,
+    )
     laboran = models.CharField('Laboran', max_length=150, blank=True)
     laboran_akun = models.ManyToManyField(
         'pengguna.Pengguna', blank=True, related_name='laboratorium_ditugaskan',

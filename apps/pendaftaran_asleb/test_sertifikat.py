@@ -3,13 +3,16 @@ from io import BytesIO
 from tempfile import TemporaryDirectory
 
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
+import pypdfium2
 
 from apps.pengguna.models import PengalamanPengguna, Pengguna
 from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
+from apps.ruangan.models import RuanganLab
 
 from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period
@@ -27,16 +30,19 @@ class SertifikatAslebTests(TestCase):
         self.period.kode_sertifikat = 'PL.06'
         self.period.kode_unit_sertifikat = 'FTI-TIF'
         self.period.save()
-        self.matkul = MataKuliahAsleb.objects.create(kode='CERT_TEST', nama='Pemrograman', dosen='Dosen', kelas='TIF-01')
         self.laboran = self._user('999001', 'Laboran', 'laboran')
+        self.lab = RuanganLab.objects.create(kode='LAB-TEST', nama='Laboratorium Pemrograman', kepala_lab='Kepala Pemrograman')
+        self.lab.laboran_akun.add(self.laboran)
+        self.matkul = MataKuliahAsleb.objects.create(kode='CERT_TEST', nama='Pemrograman', dosen='Dosen', kelas='TIF-01', laboratorium=self.lab)
         image = Image.new('RGB', (120, 50), 'white')
         buffer = BytesIO()
         image.save(buffer, format='PNG')
         self.template = TemplateSertifikatAsleb.objects.create(
-            nama='Template Test', nama_penanda_tangan='Kepala Laboratorium',
+            nama='Template Test', nama_penanda_tangan_kiri='Ketua Jurusan',
             disetujui_pada=timezone.now(), dibuat_oleh=self.laboran,
         )
-        self.template.tanda_tangan.save('ttd.png', ContentFile(buffer.getvalue()), save=True)
+        self.template.tanda_tangan_kiri.save('ttd-kiri.png', ContentFile(buffer.getvalue()), save=True)
+        self.lab.tanda_tangan_kepala_lab.save('ttd-kanan.png', ContentFile(buffer.getvalue()), save=True)
 
     def _user(self, nim, nama, role='mahasiswa'):
         return Pengguna.objects.create(
@@ -115,3 +121,67 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(self.client.post(approve).status_code, 302)
         self.template.refresh_from_db()
         self.assertIsNotNone(self.template.disetujui_pada)
+
+    def test_two_labs_use_their_own_heads_and_separate_certificates(self):
+        second_lab = RuanganLab.objects.create(kode='LAB-KEDUA', nama='Laboratorium Jaringan', kepala_lab='Kepala Jaringan')
+        with self.lab.tanda_tangan_kepala_lab.open('rb') as signature:
+            signature_bytes = signature.read()
+        second_lab.tanda_tangan_kepala_lab.save(
+            'ttd-jaringan.png', ContentFile(signature_bytes), save=True,
+        )
+        second_course = MataKuliahAsleb.objects.create(
+            kode='CERT_NETWORK', nama='Jaringan Komputer', dosen='Dosen', kelas='TIF-01', laboratorium=second_lab,
+        )
+        user = self._user('0642201405', 'Aslab Dua Lab')
+        self._registration(user)
+        PendaftaranAsleb.objects.create(
+            nama=user.nama_pengguna, nim=user.nim_nik, no_hp=user.no_hp, email=user.email,
+            program_studi=user.prodi, semester=4, matkul=second_course,
+            periode=self.period, status='digenerate',
+        )
+        self.assertEqual(issue_sertificates_for_period(self.period), 2)
+        certs = list(SertifikatAsleb.objects.filter(nim=user.nim_nik).select_related('laboratorium').order_by('nomor_urut'))
+        self.assertEqual([cert.nomor_urut for cert in certs], [40, 41])
+        self.assertEqual({cert.laboratorium_id for cert in certs}, {self.lab.pk, second_lab.pk})
+        for cert in certs:
+            with cert.berkas.open('rb') as pdf_file:
+                document = pypdfium2.PdfDocument(pdf_file.read())
+                text = document[0].get_textpage().get_text_range()
+                self.assertIn(cert.laboratorium.kepala_lab, text)
+                self.assertIn('Ketua Jurusan', text)
+                document.close()
+        self.assertEqual(issue_sertificates_for_period(self.period), 0)
+
+    def test_laboran_can_replace_assigned_head_signature_only(self):
+        other_lab = RuanganLab.objects.create(kode='LAB-LAIN', nama='Laboratorium Lain')
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_templates'),
+        )
+        self.assertContains(self.client.get(page), 'Kepala laboratorium')
+        self.assertContains(self.client.get(page), self.lab.nama)
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_head_update', args=[self.lab.pk]),
+        )
+        other_url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_head_update', args=[other_lab.pk]),
+        )
+        with self.lab.tanda_tangan_kepala_lab.open('rb') as signature:
+            content = signature.read()
+        self.assertEqual(self.client.post(other_url, {
+            'kepala_lab': 'Tidak Boleh',
+            'tanda_tangan_kepala_lab': SimpleUploadedFile('signature.png', content, content_type='image/png'),
+        }).status_code, 404)
+        self.assertEqual(self.client.post(url, {'kepala_lab': 'Kepala Tanpa Upload Baru'}).status_code, 302)
+        self.lab.refresh_from_db()
+        self.assertEqual(self.lab.kepala_lab, 'Kepala Tanpa Upload Baru')
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.post(url, {
+                'kepala_lab': 'Kepala Baru',
+                'tanda_tangan_kepala_lab': SimpleUploadedFile('signature.png', content, content_type='image/png'),
+            }).status_code, 302)
+        self.lab.refresh_from_db()
+        self.assertEqual(self.lab.kepala_lab, 'Kepala Baru')
+        self.assertTrue(self.lab.tanda_tangan_kepala_lab.name)

@@ -393,8 +393,11 @@ class TemplateSertifikatAsleb(models.Model):
     judul = models.CharField(max_length=100, default='SERTIFIKAT')
     pengantar = models.CharField(max_length=250, default='Universitas Trisakti memberikan penghargaan kepada')
     keterangan = models.CharField(max_length=250, default='Atas partisipasinya sebagai Asisten Laboratorium')
+    jabatan_penanda_tangan_kiri = models.CharField(max_length=120, default='Ketua Jurusan Teknik Informatika')
+    nama_penanda_tangan_kiri = models.CharField(max_length=150, blank=True)
+    tanda_tangan_kiri = models.ImageField(upload_to='sertifikat_asleb/tanda_tangan/', blank=True)
     jabatan_penanda_tangan = models.CharField(max_length=120, default='Kepala Laboratorium')
-    nama_penanda_tangan = models.CharField(max_length=150)
+    nama_penanda_tangan = models.CharField(max_length=150, blank=True)
     latar = models.ImageField(upload_to='sertifikat_asleb/template/', blank=True)
     tanda_tangan = models.ImageField(upload_to='sertifikat_asleb/tanda_tangan/', blank=True)
     ditinjau_pada = models.DateTimeField(null=True, blank=True)
@@ -413,6 +416,7 @@ class SertifikatAsleb(models.Model):
     nim = models.CharField(max_length=30)
     nama = models.CharField(max_length=150)
     periode = models.ForeignKey(PeriodeAsleb, on_delete=models.PROTECT)
+    laboratorium = models.ForeignKey('ruangan.RuanganLab', on_delete=models.PROTECT, null=True, blank=True)
     template = models.ForeignKey(TemplateSertifikatAsleb, on_delete=models.PROTECT)
     mata_kuliah = models.TextField()
     nomor_urut = models.PositiveIntegerField()
@@ -424,7 +428,7 @@ class SertifikatAsleb(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=['nim', 'periode'], name='unique_sertifikat_asleb_nim_periode'),
+            models.UniqueConstraint(fields=['nim', 'periode', 'laboratorium'], name='unique_sertifikat_asleb_nim_periode_lab'),
             models.UniqueConstraint(fields=['periode', 'nomor_urut'], name='unique_sertifikat_asleb_nomor_periode'),
         ]
         ordering = ['-periode__tahun', '-periode__semester', 'nama']

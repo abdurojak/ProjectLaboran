@@ -17,7 +17,7 @@ from apps.pengguna.models import PengalamanPengguna, Pengguna
 from .models import PendaftaranAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 
 
-def _draw_text(pdf, text, *, y, font, maximum, width, lines=1):
+def _draw_text(pdf, text, *, y, font, maximum, width, lines=1, x=421):
     text = str(text).strip()
     for size in range(maximum, 10, -1):
         wrapped = simpleSplit(text, font, size, width)
@@ -27,7 +27,7 @@ def _draw_text(pdf, text, *, y, font, maximum, width, lines=1):
         raise ValueError(f'Teks sertifikat terlalu panjang: {text[:60]}')
     pdf.setFont(font, size)
     for index, line in enumerate(wrapped):
-        pdf.drawCentredString(421, y - index * (size + 3), line)
+        pdf.drawCentredString(x, y - index * (size + 3), line)
 
 
 def format_nomor_sertifikat(periode, urut):
@@ -35,7 +35,9 @@ def format_nomor_sertifikat(periode, urut):
     return f'{urut}/{periode.kode_sertifikat}/{periode.kode_unit_sertifikat}/{roman[periode.selesai.month - 1]}/{periode.selesai.year}'
 
 
-def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, nomor=None):
+def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None):
+    if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
+        raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
     width, height = 842, 595
     output = BytesIO()
     pdf = canvas.Canvas(output, pagesize=(width, height))
@@ -62,15 +64,19 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, nomor=None):
         (nim, 295, 'Helvetica', 17, 1),
         (template.keterangan, 255, 'Helvetica-Bold', 17, 2),
         (f'{periode.nama} - {", ".join(mata_kuliah)}', 208, 'Helvetica', 15, 3),
-        (template.jabatan_penanda_tangan, 151, 'Helvetica', 12, 1),
-        (template.nama_penanda_tangan, 81, 'Helvetica-Bold', 13, 1),
     ):
         _draw_text(pdf, value, y=y, font=font, maximum=size,
                    width=width - 110, lines=lines)
-    if template.tanda_tangan:
-        with template.tanda_tangan.open('rb') as signature:
-            pdf.drawImage(ImageReader(signature), width / 2 - 65, 99, 130, 48,
-                          preserveAspectRatio=True, anchor='c', mask='auto')
+    for x, title, signer, signature in (
+        (218, template.jabatan_penanda_tangan_kiri, template.nama_penanda_tangan_kiri, template.tanda_tangan_kiri),
+        (624, 'Kepala Laboratorium', laboratorium.kepala_lab, laboratorium.tanda_tangan_kepala_lab),
+    ):
+        _draw_text(pdf, title, y=150, font='Helvetica', maximum=12, width=310, lines=2, x=x)
+        _draw_text(pdf, signer, y=77, font='Helvetica-Bold', maximum=13, width=310, lines=2, x=x)
+        if signature:
+            with signature.open('rb') as image:
+                pdf.drawImage(ImageReader(image), x - 75, 97, 150, 46,
+                              preserveAspectRatio=True, anchor='c', mask='auto')
     pdf.showPage()
     pdf.save()
     return output.getvalue()
@@ -104,46 +110,56 @@ def issue_sertificates_for_period(period, nims=None):
     template = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
     if not template:
         return 0
-    records = RiwayatAsleb.objects.filter(periode=period).select_related('matkul').order_by('nim', 'matkul__nama')
+    if not template.nama_penanda_tangan_kiri or not template.tanda_tangan_kiri:
+        raise ValueError('Template aktif belum memiliki nama dan tanda tangan penanda tangan kiri.')
+    records = RiwayatAsleb.objects.filter(periode=period).select_related('matkul__laboratorium').order_by('nim', 'matkul__nama')
     if nims is not None:
         records = records.filter(nim__in=nims)
     grouped = {}
+    def add_course(nim, name, course):
+        lab = course.laboratorium
+        if not lab:
+            raise ValueError(f'Laboratorium mata kuliah {course.nama} belum ditentukan.')
+        entry = grouped.setdefault((nim, lab.pk), {'nama': name, 'matkul': [], 'lab': lab})
+        if course.nama not in entry['matkul']:
+            entry['matkul'].append(course.nama)
+
     for record in records:
-        entry = grouped.setdefault(record.nim, {'nama': record.nama, 'matkul': []})
-        if record.matkul.nama not in entry['matkul']:
-            entry['matkul'].append(record.matkul.nama)
+        add_course(record.nim, record.nama, record.matkul)
     registrations = PendaftaranAsleb.objects.filter(
         periode=period, status='digenerate',
-    ).select_related('matkul').order_by('nim', 'matkul__nama')
+    ).select_related('matkul__laboratorium').order_by('nim', 'matkul__nama')
     if nims is not None:
         registrations = registrations.filter(nim__in=nims)
     for registration in registrations:
-        entry = grouped.setdefault(registration.nim, {'nama': registration.nama, 'matkul': []})
-        if registration.matkul.nama not in entry['matkul']:
-            entry['matkul'].append(registration.matkul.nama)
+        add_course(registration.nim, registration.nama, registration.matkul)
     created_count = 0
     last_number = SertifikatAsleb.objects.filter(periode=period).aggregate(value=Max('nomor_urut'))['value']
     next_number = (last_number + 1) if last_number is not None else period.nomor_awal_sertifikat
-    for nim, entry in grouped.items():
+    for (nim, lab_id), entry in grouped.items():
         pengguna = Pengguna.objects.filter(nim_nik=nim).first()
         if not pengguna:
             continue
-        sertifikat = SertifikatAsleb.objects.filter(nim=nim, periode=period).first()
+        lab = entry['lab']
+        sertifikat = SertifikatAsleb.objects.filter(nim=nim, periode=period, laboratorium_id=lab_id).first()
         if not sertifikat:
+            if not lab.kepala_lab or not lab.tanda_tangan_kepala_lab:
+                raise ValueError(f'Nama atau tanda tangan kepala {lab.nama} belum lengkap.')
             nomor = format_nomor_sertifikat(period, next_number)
             pdf = render_sertifikat(template, nama=entry['nama'], nim=nim,
-                                    periode=period, mata_kuliah=entry['matkul'], nomor=nomor)
+                                    periode=period, mata_kuliah=entry['matkul'],
+                                    laboratorium=lab, nomor=nomor)
             sertifikat = SertifikatAsleb(
-                nim=nim, nama=entry['nama'], periode=period, template=template,
+                nim=nim, nama=entry['nama'], periode=period, template=template, laboratorium=lab,
                 mata_kuliah=', '.join(entry['matkul']), nomor_urut=next_number,
                 nomor=nomor,
             )
-            sertifikat.berkas.save(f'{period.tahun}-{period.semester}-{nim}.pdf', ContentFile(pdf), save=False)
+            sertifikat.berkas.save(f'{period.tahun}-{period.semester}-{nim}-{lab.kode}.pdf', ContentFile(pdf), save=False)
             document = pypdfium2.PdfDocument(pdf)
             thumbnail = document[0].render(scale=.5).to_pil()
             thumbnail_bytes = BytesIO()
             thumbnail.save(thumbnail_bytes, format='PNG')
-            sertifikat.pratinjau.save(f'{period.tahun}-{period.semester}-{nim}.png',
+            sertifikat.pratinjau.save(f'{period.tahun}-{period.semester}-{nim}-{lab.kode}.png',
                                       ContentFile(thumbnail_bytes.getvalue()), save=False)
             document.close()
             sertifikat.save()
@@ -153,15 +169,24 @@ def issue_sertificates_for_period(period, nims=None):
             pengguna=pengguna, otomatis=True, jabatan='Asisten Laboratorium',
             tanggal_selesai=period.selesai,
         )
-        if experiences.exists():
-            experiences.update(file_sertifikat=sertifikat.berkas.name, sertifikat_asleb=sertifikat)
+        experience = experiences.filter(sertifikat_asleb=sertifikat).first()
+        if not experience:
+            experience = experiences.filter(
+                sertifikat_asleb__isnull=True, deskripsi__icontains=entry['matkul'][0],
+            ).first()
+        if not experience:
+            experience = experiences.filter(sertifikat_asleb__isnull=True).first()
+        if experience:
+            PengalamanPengguna.objects.filter(pk=experience.pk).update(
+                file_sertifikat=sertifikat.berkas.name, sertifikat_asleb=sertifikat,
+            )
         else:
             PengalamanPengguna.objects.update_or_create(
-                source_key=f'aslab-certificate-experience:{period.pk}:{nim}',
+                source_key=f'aslab-certificate-experience:{period.pk}:{nim}:{lab_id}',
                 defaults={
                     'pengguna': pengguna,
                     'jabatan': 'Asisten Laboratorium',
-                    'organisasi': 'Universitas Trisakti - LabHub',
+                    'organisasi': f'Universitas Trisakti - {lab.nama}',
                     'tanggal_mulai': period.mulai,
                     'tanggal_selesai': period.selesai,
                     'masih_berjalan': False,

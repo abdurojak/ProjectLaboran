@@ -35,12 +35,14 @@ from .certificate_views import (
     certificate_issue_completed, certificate_template_approve,
     certificate_template_create, certificate_template_preview, certificate_templates,
     certificate_period_number_update,
+    certificate_head_update,
 )
 
 app_name = 'pendaftaran_asleb'
 
 urlpatterns = [
     path('sertifikat/', certificate_templates, name='certificate_templates'),
+    path('sertifikat/lab/<int:pk>/kepala/', certificate_head_update, name='certificate_head_update'),
     path('sertifikat/periode/<int:pk>/nomor/', certificate_period_number_update, name='certificate_period_number_update'),
     path('sertifikat/template/tambah/', certificate_template_create, name='certificate_template_create'),
     path('sertifikat/template/<int:pk>/pratinjau/', certificate_template_preview, name='certificate_template_preview'),

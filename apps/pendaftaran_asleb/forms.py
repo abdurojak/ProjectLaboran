@@ -469,18 +469,24 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
     class Meta:
         model = TemplateSertifikatAsleb
         fields = [
-            'nama', 'judul', 'pengantar', 'keterangan', 'jabatan_penanda_tangan',
-            'nama_penanda_tangan', 'latar', 'tanda_tangan',
+            'nama', 'judul', 'pengantar', 'keterangan',
+            'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri',
+            'tanda_tangan_kiri', 'latar',
         ]
         widgets = {
             'latar': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
-            'tanda_tangan': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
+            'tanda_tangan_kiri': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
+        }
+        labels = {
+            'jabatan_penanda_tangan_kiri': 'Jabatan penanda tangan kiri',
+            'nama_penanda_tangan_kiri': 'Nama penanda tangan kiri',
+            'tanda_tangan_kiri': 'Tanda tangan kiri',
         }
 
     def clean(self):
         cleaned = super().clean()
         from PIL import Image, UnidentifiedImageError
-        for field in ('latar', 'tanda_tangan'):
+        for field in ('latar', 'tanda_tangan_kiri'):
             upload = cleaned.get(field)
             if not upload:
                 continue
@@ -496,9 +502,40 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
                 self.add_error(field, 'Gambar tidak valid.')
             finally:
                 upload.seek(0)
-        if not cleaned.get('tanda_tangan'):
-            self.add_error('tanda_tangan', 'Tanda tangan kepala laboratorium wajib diunggah.')
+        if not cleaned.get('nama_penanda_tangan_kiri'):
+            self.add_error('nama_penanda_tangan_kiri', 'Nama penanda tangan kiri wajib diisi.')
+        if not cleaned.get('tanda_tangan_kiri'):
+            self.add_error('tanda_tangan_kiri', 'Tanda tangan kiri wajib diunggah.')
         return cleaned
+
+
+class TandaTanganKepalaLabForm(forms.ModelForm):
+    class Meta:
+        model = RuanganLab
+        fields = ['kepala_lab', 'tanda_tangan_kepala_lab']
+        labels = {'kepala_lab': 'Nama Kepala Laboratorium'}
+        widgets = {
+            'tanda_tangan_kepala_lab': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
+        }
+
+    def clean_tanda_tangan_kepala_lab(self):
+        from PIL import Image, UnidentifiedImageError
+
+        upload = self.cleaned_data.get('tanda_tangan_kepala_lab')
+        if not upload:
+            raise forms.ValidationError('Tanda tangan kepala laboratorium wajib diunggah.')
+        if upload.size > 5 * 1024 * 1024:
+            raise forms.ValidationError('Ukuran gambar maksimal 5 MB.')
+        try:
+            image = Image.open(upload)
+            if image.format not in {'PNG', 'JPEG'}:
+                raise forms.ValidationError('Gunakan gambar PNG atau JPEG.')
+            image.verify()
+        except (UnidentifiedImageError, OSError, ValueError) as exc:
+            raise forms.ValidationError('Gambar tidak valid.') from exc
+        finally:
+            upload.seek(0)
+        return upload
 
 
 class NomorSertifikatPeriodeForm(forms.ModelForm):

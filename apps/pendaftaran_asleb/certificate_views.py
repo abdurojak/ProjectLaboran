@@ -1,4 +1,6 @@
 from django.contrib import messages
+from django.core.files.storage import default_storage
+from django.db import transaction
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -6,8 +8,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.core.permissions import can_manage_lab_operations
+from apps.ruangan.models import RuanganLab
 
-from .forms import NomorSertifikatPeriodeForm, TemplateSertifikatAslebForm
+from .forms import NomorSertifikatPeriodeForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
 from .models import PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .sertifikat import issue_sertificates_for_period, render_sertifikat
 
@@ -24,16 +27,36 @@ def certificate_templates(request):
                        if request.GET.get('period', '').isdigit() else None) or PeriodeAsleb.get_for_date()
     return render(request, 'pendaftaran_asleb/certificate_templates.html', {
         'form': TemplateSertifikatAslebForm(),
+        'labs': RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True).distinct(),
         'templates': TemplateSertifikatAsleb.objects.all(),
         'current_template': current,
         'selected_period': selected_period,
         'periods': PeriodeAsleb.objects.all()[:20],
         'number_form': NomorSertifikatPeriodeForm(instance=selected_period),
         'period_has_certificates': SertifikatAsleb.objects.filter(periode=selected_period).exists(),
-        'sample_records': RiwayatAsleb.objects.select_related('periode').order_by('-periode__tahun', '-periode__semester', 'nama')[:100],
+        'sample_records': RiwayatAsleb.objects.filter(
+            matkul__laboratorium__laboran_akun=request.current_pengguna,
+        ).select_related('periode', 'matkul__laboratorium').order_by('-periode__tahun', '-periode__semester', 'nama')[:100],
         'completed_periods': PeriodeAsleb.objects.filter(selesai__lt=timezone.localdate()).order_by('-tahun', '-semester')[:20],
         'issued': SertifikatAsleb.objects.select_related('periode').order_by('-dibuat_pada')[:50],
     })
+
+
+@require_POST
+def certificate_head_update(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat mengelola tanda tangan kepala lab.')
+    lab = get_object_or_404(RuanganLab, pk=pk, laboran_akun=request.current_pengguna)
+    old_signature = lab.tanda_tangan_kepala_lab.name
+    form = TandaTanganKepalaLabForm(request.POST, request.FILES, instance=lab)
+    if form.is_valid():
+        form.save()
+        if old_signature and old_signature != lab.tanda_tangan_kepala_lab.name:
+            transaction.on_commit(lambda name=old_signature: default_storage.delete(name))
+        messages.success(request, f'Tanda tangan kepala {lab.nama} tersimpan.')
+    else:
+        messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
+    return redirect('pendaftaran_asleb:certificate_templates')
 
 
 @require_POST
@@ -74,18 +97,25 @@ def certificate_template_preview(request, pk):
     template = get_object_or_404(TemplateSertifikatAsleb, pk=pk)
     record = None
     if request.GET.get('record'):
-        record = get_object_or_404(RiwayatAsleb.objects.select_related('periode', 'matkul'), pk=request.GET['record'])
+        record = get_object_or_404(RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium'), pk=request.GET['record'])
     else:
-        record = RiwayatAsleb.objects.select_related('periode', 'matkul').first()
+        record = RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium').filter(
+            matkul__laboratorium__laboran_akun=request.current_pengguna,
+        ).first()
     if record:
-        courses = list(RiwayatAsleb.objects.filter(nim=record.nim, periode=record.periode)
+        lab = record.matkul.laboratorium
+        courses = list(RiwayatAsleb.objects.filter(nim=record.nim, periode=record.periode,
+                                                    matkul__laboratorium=lab)
                        .order_by('matkul__nama').values_list('matkul__nama', flat=True).distinct())
         nama, nim, periode = record.nama, record.nim, record.periode
     else:
+        lab = RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True,
+                                        tanda_tangan_kepala_lab__gt='').first()
         periode = PeriodeAsleb.get_for_date()
         nama, nim, courses = 'Contoh Nama Aslab', '000000000000', ['Contoh Mata Kuliah']
     try:
-        pdf = render_sertifikat(template, nama=nama, nim=nim, periode=periode, mata_kuliah=courses)
+        pdf = render_sertifikat(template, nama=nama, nim=nim, periode=periode,
+                                mata_kuliah=courses, laboratorium=lab)
     except (OSError, ValueError) as exc:
         return HttpResponse(f'Pratinjau tidak dapat dibuat: {exc}', status=400, content_type='text/plain')
     if not template.ditinjau_pada:
@@ -102,7 +132,9 @@ def certificate_template_approve(request, pk):
     if not _laboran(request):
         return HttpResponseForbidden('Hanya laboran yang dapat menyetujui template.')
     template = get_object_or_404(TemplateSertifikatAsleb, pk=pk)
-    if not template.ditinjau_pada:
+    if not template.nama_penanda_tangan_kiri or not template.tanda_tangan_kiri:
+        messages.error(request, 'Nama dan tanda tangan kiri wajib diisi pada template baru.')
+    elif not template.ditinjau_pada:
         messages.error(request, 'Buka pratinjau PDF terlebih dahulu.')
     elif not template.disetujui_pada:
         template.disetujui_pada = timezone.now()
