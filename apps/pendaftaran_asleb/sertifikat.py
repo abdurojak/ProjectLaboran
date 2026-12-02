@@ -16,6 +16,7 @@ from apps.core.emails import send_branded_email
 from apps.pengguna.models import PengalamanPengguna, Pengguna
 
 from .models import PendaftaranAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .certificate_markup import image_data_url, render_markup, validate_certificate_markup
 
 
 def _draw_text(pdf, text, *, y, font, maximum, width, lines=1, x=421):
@@ -39,6 +40,52 @@ def format_nomor_sertifikat(periode, urut):
 def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None):
     if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
         raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
+    if template.markup_html:
+        validate_certificate_markup(template.markup_html, template.stylesheet_css)
+        from xhtml2pdf import pisa
+
+        values = {
+            'judul': template.judul,
+            'nomor_sertifikat': nomor or format_nomor_sertifikat(periode, periode.nomor_awal_sertifikat),
+            'pengantar': template.pengantar,
+            'nama': nama,
+            'nim': nim,
+            'keterangan': template.keterangan,
+            'mata_kuliah': ', '.join(mata_kuliah),
+            'periode': periode.nama,
+            'jabatan_kajur': template.jabatan_penanda_tangan_kiri,
+            'nama_kajur': template.nama_penanda_tangan_kiri,
+            'ttd_kajur': image_data_url(template.tanda_tangan_kiri),
+            'laboratorium': laboratorium.nama,
+            'nama_kepala_lab': laboratorium.kepala_lab,
+            'ttd_kepala_lab': image_data_url(laboratorium.tanda_tangan_kepala_lab),
+            'latar': image_data_url(template.latar),
+        }
+
+        def deny_external_assets(url, *args, **kwargs):
+            if url.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,')):
+                return url
+            raise ValueError('Aset eksternal tidak diizinkan pada sertifikat.')
+
+        markup = render_markup(template.markup_html, values)
+        document = BytesIO()
+        try:
+            result = pisa.CreatePDF(
+                '<html><head><meta charset="utf-8"><style>' + template.stylesheet_css +
+                '</style></head><body>' + markup + '</body></html>',
+                dest=document, link_callback=deny_external_assets, raise_exception=True,
+            )
+        except Exception as exc:
+            raise ValueError('HTML/CSS sertifikat tidak dapat dirender. Periksa kode template.') from exc
+        if result.err:
+            raise ValueError('HTML/CSS sertifikat tidak dapat dirender. Periksa pratinjau PDF.')
+        content = document.getvalue()
+        pdf = pypdfium2.PdfDocument(content)
+        page_count = len(pdf)
+        pdf.close()
+        if page_count != 1:
+            raise ValueError('Sertifikat harus muat dalam satu halaman. Periksa ukuran HTML/CSS.')
+        return content
     width, height = 842, 595
     output = BytesIO()
     pdf = canvas.Canvas(output, pagesize=(width, height))

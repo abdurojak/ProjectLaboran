@@ -29,28 +29,18 @@
         {% endif %}
     </section>
     <section class="surface-card p-5 md:p-7">
-        <h2 class="text-lg font-bold text-slate-900">Template baru</h2>
-        <p class="mt-1 text-sm text-slate-600">Nama, NIM, mata kuliah, periode, dan kepala lab diisi otomatis. Gambar latar hanya untuk dekorasi dan tidak boleh memuat tulisan.</p>
-        <form id="certificate-editor" method="post" enctype="multipart/form-data" action="{% url 'pendaftaran_asleb:certificate_template_create' %}" class="mt-5 grid gap-4 md:grid-cols-2">
+        <h2 class="text-lg font-bold text-slate-900">{% if editing_draft %}Ubah draf: {{ editing_draft.nama }}{% else %}Template baru{% endif %}</h2>
+        <p class="mt-1 text-sm text-slate-600">Edit HTML dan CSS di bawah. Gunakan placeholder seperti <code>&#123;&#123;nama&#125;&#125;</code> dan <code>&#123;&#123;nim&#125;&#125;</code>; data asleb akan menggantikannya saat PDF dibuat.</p>
+        <form id="certificate-editor" method="post" enctype="multipart/form-data" action="{% if editing_draft %}{% url 'pendaftaran_asleb:certificate_template_update' editing_draft.pk %}{% else %}{% url 'pendaftaran_asleb:certificate_template_create' %}{% endif %}" class="mt-5 grid gap-4 md:grid-cols-2">
             {% csrf_token %}
             {% for field in form %}<div class="min-w-0 {% if field.name == 'pengantar' or field.name == 'keterangan' %}md:col-span-2{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<p class="mt-1 text-sm text-rose-700">{{ field.errors|join:", " }}</p>{% endif %}</div>{% endfor %}
             <div class="md:col-span-2 min-w-0">
-                <h3 class="mb-2 font-semibold text-slate-900">Pratinjau desain</h3>
-                <div id="certificate-live-preview" class="relative mx-auto aspect-[842/595] w-full max-w-[842px] overflow-hidden border-4 border-double p-[5%] text-center shadow-sm" style="border-color:#173579;color:#173579;background:#fff">
-                    <div id="certificate-preview-title" class="text-lg font-black sm:text-3xl">SERTIFIKAT</div>
-                    <div class="mt-[2%] text-[9px] sm:text-sm">Nomor: 40/PL.06/FTI-TIF/XII/2026</div>
-                    <div id="certificate-preview-intro" class="mt-[2%] text-[9px] sm:text-base">Universitas Trisakti memberikan penghargaan kepada</div>
-                    <div class="mt-[8%] text-base font-bold sm:text-3xl">Contoh Nama Aslab</div>
-                    <div class="mt-[3%] text-[9px] sm:text-sm">000000000000</div>
-                    <div id="certificate-preview-detail" class="mt-[5%] text-[9px] font-bold sm:text-base">Atas partisipasinya sebagai Asisten Laboratorium</div>
-                    <div class="mt-[2%] text-[9px] sm:text-sm">Juli - Desember 2026 · Contoh Mata Kuliah</div>
-                    <div class="absolute bottom-[6%] left-[12%] right-[12%] flex justify-between gap-4 text-[8px] sm:text-xs">
-                        <div class="w-[42%]"><div id="certificate-preview-left-role">Ketua Jurusan Teknik Informatika</div><div class="mt-[20%] border-t pt-1" id="certificate-preview-left-name">Nama penanda tangan</div></div>
-                        <div class="w-[42%]"><div>Kepala Laboratorium</div><div class="mt-[20%] border-t pt-1">Nama kepala lab</div></div>
-                    </div>
+                <div class="mb-2 flex items-center justify-between gap-2"><h3 class="font-semibold text-slate-900">Pratinjau HTML/CSS</h3><span class="text-xs text-slate-500">PDF final ditinjau setelah draf disimpan</span></div>
+                <div id="certificate-preview-frame" class="relative mx-auto aspect-[297/210] w-full max-w-[842px] overflow-hidden border border-slate-200 bg-white shadow-sm">
+                    <iframe id="certificate-live-preview" title="Pratinjau sertifikat" sandbox="" class="absolute left-0 top-0 border-0" style="width:1123px;height:794px;transform-origin:top left"></iframe>
                 </div>
             </div>
-            <button class="btn-primary md:col-span-2" type="submit"><i data-lucide="save" class="h-4 w-4"></i>Simpan draf template</button>
+            <button class="btn-primary md:col-span-2" type="submit"><i data-lucide="save" class="h-4 w-4"></i>{% if editing_draft %}Simpan perubahan draf{% else %}Simpan draf template{% endif %}</button>
         </form>
     </section>
     <section>
@@ -59,6 +49,7 @@
             <div class="surface-card min-w-0 p-5">
                 <div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="font-bold text-slate-900">{{ template.nama }}</h3><p class="text-sm text-slate-600">{{ template.nama_penanda_tangan_kiri|default:"Tanda tangan kiri belum diisi" }} · {{ template.dibuat_pada|date:"d M Y" }}</p>{% if not template.tanda_tangan_kiri %}<p class="mt-1 text-sm font-semibold text-amber-700">Template lama belum memiliki tanda tangan kiri. Buat template baru sebelum menerbitkan sertifikat.</p>{% endif %}</div><span class="text-sm font-semibold {% if template.pk == current_template.pk %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if template.pk == current_template.pk %}Aktif{% elif template.disetujui_pada %}Pernah disetujui{% else %}Draf{% endif %}</span></div>
                 <div class="mt-4 flex flex-wrap items-end gap-3">
+                    {% if not template.disetujui_pada %}<a class="btn-secondary" href="{% url 'pendaftaran_asleb:certificate_templates' %}?edit={{ template.pk }}#certificate-editor"><i data-lucide="pencil" class="h-4 w-4"></i>Ubah HTML/CSS</a>{% else %}<a class="btn-secondary" href="{% url 'pendaftaran_asleb:certificate_templates' %}?copy={{ template.pk }}#certificate-editor"><i data-lucide="copy" class="h-4 w-4"></i>Salin jadi draf</a>{% endif %}
                     <form action="{% url 'pendaftaran_asleb:certificate_template_preview' template.pk %}" method="get" target="_blank" class="flex flex-wrap items-end gap-2"><div><label for="sample-{{ template.pk }}">Contoh asleb</label><select id="sample-{{ template.pk }}" name="record"><option value="">Contoh data</option>{% for sample in sample_records %}<option value="{{ sample.pk }}">{{ sample.nama }} · {{ sample.matkul.laboratorium.nama }} · {{ sample.periode.nama }}</option>{% endfor %}</select></div><button class="btn-secondary" type="submit"><i data-lucide="eye" class="h-4 w-4"></i>Pratinjau PDF</button></form>
                     {% if template.ditinjau_pada %}<form method="post" action="{% url 'pendaftaran_asleb:certificate_template_approve' template.pk %}">{% csrf_token %}<button class="btn-primary" type="submit"><i data-lucide="badge-check" class="h-4 w-4"></i>Setujui dan aktifkan</button></form>{% endif %}
                 </div>
@@ -75,35 +66,37 @@
         <div class="mt-4 divide-y divide-slate-200">{% for certificate in issued %}<div class="flex flex-wrap items-center justify-between gap-3 py-3"><div class="min-w-0"><p class="font-semibold text-slate-900">{{ certificate.nama }} · {{ certificate.nim }}</p><p class="break-words text-sm text-slate-600">{{ certificate.nomor }} · {{ certificate.periode.nama }} · {{ certificate.mata_kuliah }} · {% if certificate.dikirim_pada %}Email terkirim{% else %}Email belum terkirim{% endif %}</p></div><a class="btn-secondary" href="{{ certificate.berkas.url }}" target="_blank" rel="noopener"><i data-lucide="file-down" class="h-4 w-4"></i>PDF</a></div>{% empty %}<p class="text-sm text-slate-600">Belum ada sertifikat terbit.</p>{% endfor %}</div>
     </section>
 </section>
-<script>
+{% verbatim %}<script>
 document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('certificate-editor');
     const preview = document.getElementById('certificate-live-preview');
-    if (!form || !preview) return;
-    const pairs = {
-        judul: 'certificate-preview-title',
-        pengantar: 'certificate-preview-intro',
-        keterangan: 'certificate-preview-detail',
-        jabatan_penanda_tangan_kiri: 'certificate-preview-left-role',
-        nama_penanda_tangan_kiri: 'certificate-preview-left-name',
-    };
+    const frame = document.getElementById('certificate-preview-frame');
+    if (!form || !preview || !frame) return;
+    const escapeText = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function update() {
-        for (const [name, id] of Object.entries(pairs)) {
-            const field = form.elements.namedItem(name);
-            if (field) document.getElementById(id).textContent = field.value || ' ';
-        }
-        const primary = form.elements.namedItem('warna_utama').value;
-        const accent = form.elements.namedItem('warna_aksen').value;
-        const modern = form.elements.namedItem('gaya').value === 'modern';
-        preview.style.color = primary;
-        preview.style.borderColor = modern ? accent : primary;
-        preview.style.borderStyle = modern ? 'solid' : 'double';
-        preview.style.borderTopWidth = modern ? '12px' : '4px';
-        preview.style.borderBottomWidth = modern ? '8px' : '4px';
+        const values = {
+            judul: form.elements.namedItem('judul').value,
+            nomor_sertifikat: '40/PL.06/FTI-TIF/XII/2026',
+            pengantar: form.elements.namedItem('pengantar').value,
+            nama: 'Contoh Nama Aslab', nim: '000000000000',
+            keterangan: form.elements.namedItem('keterangan').value,
+            mata_kuliah: 'Contoh Mata Kuliah', periode: 'Juli - Desember 2026',
+            jabatan_kajur: form.elements.namedItem('jabatan_penanda_tangan_kiri').value,
+            nama_kajur: form.elements.namedItem('nama_penanda_tangan_kiri').value,
+            ttd_kajur: '', laboratorium: 'Laboratorium Pemrograman',
+            nama_kepala_lab: 'Nama kepala lab', ttd_kepala_lab: '', latar: '',
+        };
+        const markup = form.elements.namedItem('markup_html').value.replace(/{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}/g, (match, key) => escapeText(values[key] ?? match));
+        const css = form.elements.namedItem('stylesheet_css').value.replace(/<\/style/gi, '<\\/style');
+        preview.srcdoc = '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"><style>' + css + '</style></head><body>' + markup + '</body></html>';
     }
-    form.addEventListener('input', update);
+    let scheduled;
+    form.addEventListener('input', () => { clearTimeout(scheduled); scheduled = setTimeout(update, 250); });
     form.addEventListener('change', update);
+    const resize = () => { preview.style.transform = 'scale(' + (frame.clientWidth / 1123) + ')'; };
+    new ResizeObserver(resize).observe(frame);
+    resize();
     update();
 });
-</script>
+</script>{% endverbatim %}
 {% endblock %}

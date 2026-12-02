@@ -15,6 +15,7 @@ from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
 from apps.ruangan.models import RuanganLab
 
 from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .certificate_markup import DEFAULT_CSS, DEFAULT_HTML, render_markup, validate_certificate_markup
 from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, render_sertifikat
 
 
@@ -91,6 +92,40 @@ class SertifikatAslebTests(TestCase):
     def test_number_parts_are_manual_and_month_year_automatic(self):
         self.assertEqual(format_nomor_sertifikat(self.period, 40), '40/PL.06/FTI-TIF/VI/2025')
 
+    def test_markup_placeholders_are_escaped_and_external_content_rejected(self):
+        validate_certificate_markup(DEFAULT_HTML, DEFAULT_CSS)
+        markup = render_markup(DEFAULT_HTML, {
+            key: '<script>alert(1)</script>' if key == 'nama' else 'Contoh'
+            for key in ('judul', 'nomor_sertifikat', 'pengantar', 'nama', 'nim',
+                        'keterangan', 'mata_kuliah', 'periode', 'jabatan_kajur',
+                        'nama_kajur', 'ttd_kajur', 'laboratorium',
+                        'nama_kepala_lab', 'ttd_kepala_lab')
+        })
+        self.assertIn('&lt;script&gt;', markup)
+        self.assertNotIn('<script>', markup)
+        with self.assertRaises(ValueError):
+            validate_certificate_markup(DEFAULT_HTML + '<img src="https://example.com/a.png">', DEFAULT_CSS)
+        with self.assertRaises(ValueError):
+            validate_certificate_markup(DEFAULT_HTML + '<table background="https://example.com/a.png"></table>', DEFAULT_CSS)
+        with self.assertRaises(ValueError):
+            validate_certificate_markup(DEFAULT_HTML, DEFAULT_CSS + '@import url(https://example.com/x.css);')
+
+    def test_html_css_template_renders_one_page_with_signatures(self):
+        self.template.markup_html = DEFAULT_HTML
+        self.template.stylesheet_css = DEFAULT_CSS
+        self.template.save(update_fields=['markup_html', 'stylesheet_css'])
+        content = render_sertifikat(
+            self.template, nama='Aslab Contoh', nim='0642201401',
+            periode=self.period, mata_kuliah=['Pemrograman'], laboratorium=self.lab,
+        )
+        document = pypdfium2.PdfDocument(content)
+        self.assertEqual(len(document), 1)
+        text = document[0].get_textpage().get_text_range()
+        self.assertIn('Aslab Contoh', text)
+        self.assertIn('0642201401', text)
+        self.assertIn('Kepala Pemrograman', text)
+        document.close()
+
     def test_modern_design_renders_dynamic_fields_without_background_image(self):
         self.template.gaya = 'modern'
         self.template.warna_utama = '#173579'
@@ -137,6 +172,45 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(self.client.post(approve).status_code, 302)
         self.template.refresh_from_db()
         self.assertIsNotNone(self.template.disetujui_pada)
+
+    def test_editing_draft_invalidates_previous_preview(self):
+        self.template.disetujui_pada = None
+        self.template.ditinjau_pada = timezone.now()
+        self.template.save(update_fields=['disetujui_pada', 'ditinjau_pada'])
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_update', args=[self.template.pk]),
+        )
+        response = self.client.post(url, {
+            'nama': 'Template HTML Baru', 'markup_html': DEFAULT_HTML,
+            'stylesheet_css': DEFAULT_CSS, 'judul': 'SERTIFIKAT',
+            'pengantar': 'Universitas Trisakti memberikan penghargaan kepada',
+            'keterangan': 'Atas partisipasinya sebagai Asisten Laboratorium',
+            'jabatan_penanda_tangan_kiri': 'Ketua Jurusan Teknik Informatika',
+            'nama_penanda_tangan_kiri': 'Ketua Jurusan',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.template.refresh_from_db()
+        self.assertEqual(self.template.markup_html, DEFAULT_HTML)
+        self.assertIsNone(self.template.ditinjau_pada)
+
+    def test_invalid_html_keeps_editor_contents(self):
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_create'),
+        )
+        response = self.client.post(url, {
+            'nama': 'Template belum valid',
+            'markup_html': DEFAULT_HTML + '<script>alert(1)</script>',
+            'stylesheet_css': DEFAULT_CSS,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Elemen HTML &lt;script&gt; tidak diizinkan.')
+        self.assertContains(response, 'alert(1)')
 
     def test_two_labs_use_their_own_heads_and_separate_certificates(self):
         second_lab = RuanganLab.objects.create(kode='LAB-KEDUA', nama='Laboratorium Jaringan', kepala_lab='Kepala Jaringan')

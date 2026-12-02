@@ -20,13 +20,34 @@ def _laboran(request):
 
 
 def certificate_templates(request):
+    return _certificate_templates_page(request)
+
+
+def _certificate_templates_page(request, form=None, draft_override=None):
     if not _laboran(request):
         return HttpResponseForbidden('Hanya laboran yang dapat mengelola template sertifikat.')
     current = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
     selected_period = (PeriodeAsleb.objects.filter(pk=request.GET.get('period')).first()
                        if request.GET.get('period', '').isdigit() else None) or PeriodeAsleb.get_for_date()
+    draft = draft_override
+    if request.GET.get('edit', '').isdigit():
+        draft = TemplateSertifikatAsleb.objects.filter(pk=request.GET['edit'], disetujui_pada__isnull=True).first()
+    copied = None
+    if not draft and request.GET.get('copy', '').isdigit():
+        copied = TemplateSertifikatAsleb.objects.filter(pk=request.GET['copy']).first()
+    if form is None:
+        form = TemplateSertifikatAslebForm(instance=draft) if draft else TemplateSertifikatAslebForm()
+    if copied and not form.is_bound:
+        for field in ('nama', 'markup_html', 'stylesheet_css', 'judul', 'pengantar', 'keterangan',
+                      'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri'):
+            value = getattr(copied, field)
+            if field in {'markup_html', 'stylesheet_css'} and not value:
+                continue
+            form.fields[field].initial = value
+        form.fields['nama'].initial = f'{copied.nama} - salinan'
     return render(request, 'pendaftaran_asleb/certificate_templates.html', {
-        'form': TemplateSertifikatAslebForm(),
+        'form': form,
+        'editing_draft': draft,
         'labs': RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True).distinct(),
         'templates': TemplateSertifikatAsleb.objects.all(),
         'current_template': current,
@@ -88,7 +109,25 @@ def certificate_template_create(request):
         messages.success(request, 'Template disimpan sebagai draf. Tinjau PDF sebelum menyetujuinya.')
     else:
         messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
+        return _certificate_templates_page(request, form=form)
     return redirect('pendaftaran_asleb:certificate_templates')
+
+
+@require_POST
+def certificate_template_update(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat mengubah template sertifikat.')
+    draft = get_object_or_404(TemplateSertifikatAsleb, pk=pk, disetujui_pada__isnull=True)
+    form = TemplateSertifikatAslebForm(request.POST, request.FILES, instance=draft)
+    if form.is_valid():
+        template = form.save(commit=False)
+        template.ditinjau_pada = None
+        template.save()
+        messages.success(request, 'Draf diperbarui. Tinjau ulang PDF sebelum menyetujuinya.')
+    else:
+        messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
+        return _certificate_templates_page(request, form=form, draft_override=draft)
+    return redirect(f'{reverse("pendaftaran_asleb:certificate_templates")}?edit={draft.pk}')
 
 
 def certificate_template_preview(request, pk):

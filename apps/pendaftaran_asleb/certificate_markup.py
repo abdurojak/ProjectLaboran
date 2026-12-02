@@ -1,0 +1,97 @@
+import base64
+import html
+import re
+from html.parser import HTMLParser
+
+
+DEFAULT_HTML = '''<main class="certificate">
+  <header class="brand">UNIVERSITAS TRISAKTI <span>FTI</span></header>
+  <h1>{{judul}}</h1>
+  <p class="number">Nomor: {{nomor_sertifikat}}</p>
+  <p class="intro">{{pengantar}}</p>
+  <h2>{{nama}}</h2>
+  <p class="nim">{{nim}}</p>
+  <p class="description">{{keterangan}}</p>
+  <p class="course">{{mata_kuliah}}<br>{{periode}}</p>
+  <footer>
+    <div class="signer"><p>{{jabatan_kajur}}</p><img src="{{ttd_kajur}}" alt=""><strong>{{nama_kajur}}</strong></div>
+    <div class="signer"><p>Kepala {{laboratorium}}</p><img src="{{ttd_kepala_lab}}" alt=""><strong>{{nama_kepala_lab}}</strong></div>
+  </footer>
+</main>'''
+
+DEFAULT_CSS = '''@page { size: A4 landscape; margin: 0; }
+body { margin: 0; font-family: Arial, sans-serif; color: #173579; }
+.certificate { padding: 10mm 16mm; border-top: 5mm solid #173579; text-align: center; background: white; }
+.brand { font-size: 15pt; font-weight: bold; text-align: center; letter-spacing: 1px; }
+.brand span { padding-left: 12mm; }
+h1 { font-size: 34pt; margin: 8mm 0 1mm; }
+.number { font-size: 10pt; margin: 0; }
+.intro { font-size: 14pt; margin: 7mm 0 0; }
+h2 { font-size: 30pt; margin: 9mm 0 2mm; }
+.nim { font-size: 15pt; margin: 0; }
+.description { font-size: 15pt; font-weight: bold; margin: 9mm 0 0; }
+.course { font-size: 13pt; line-height: 1.5; margin: 3mm 0 0; }
+footer { margin-top: 16mm; display: flex; justify-content: space-between; }
+.signer { width: 42%; text-align: center; font-size: 10pt; }
+.signer p { margin: 0; min-height: 10mm; }
+.signer img { display: block; width: 45mm; height: 17mm; margin: 0 auto; }
+.signer strong { display: block; border-top: 1px solid #173579; padding-top: 1mm; }
+'''
+
+TOKENS = {
+    'judul', 'nomor_sertifikat', 'pengantar', 'nama', 'nim', 'keterangan',
+    'mata_kuliah', 'periode', 'jabatan_kajur', 'nama_kajur', 'ttd_kajur',
+    'laboratorium', 'nama_kepala_lab', 'ttd_kepala_lab', 'latar',
+}
+TOKEN_PATTERN = re.compile(r'{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}')
+
+
+class _SafeMarkupParser(HTMLParser):
+    forbidden = {'script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form', 'input', 'button', 'svg'}
+    allowed_attributes = {
+        'class', 'id', 'alt', 'title', 'width', 'height', 'align', 'valign',
+        'colspan', 'rowspan', 'border', 'cellpadding', 'cellspacing', 'src',
+    }
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.forbidden:
+            raise ValueError(f'Elemen HTML <{tag}> tidak diizinkan.')
+        for name, value in attrs:
+            if name not in self.allowed_attributes:
+                raise ValueError(f'Atribut HTML {name} tidak diizinkan.')
+            if name == 'src' and (tag != 'img' or value not in {'{{ttd_kajur}}', '{{ttd_kepala_lab}}', '{{latar}}'}):
+                raise ValueError('Gambar eksternal tidak diizinkan.')
+
+    handle_startendtag = handle_starttag
+
+
+def validate_certificate_markup(markup, stylesheet):
+    for token in TOKEN_PATTERN.findall(markup):
+        if token not in TOKENS:
+            raise ValueError(f'Placeholder {{{{{token}}}}} tidak dikenal.')
+    if '{{' in TOKEN_PATTERN.sub('', markup) or '}}' in TOKEN_PATTERN.sub('', markup):
+        raise ValueError('Format placeholder tidak valid.')
+    parser = _SafeMarkupParser()
+    parser.feed(markup)
+    if re.search(r'@import\b|@font-face\b|url\s*\(', stylesheet, re.IGNORECASE):
+        raise ValueError('CSS tidak boleh mengambil aset eksternal.')
+    if re.search(r'</\s*style\b|<\s*script\b', stylesheet, re.IGNORECASE):
+        raise ValueError('CSS tidak valid.')
+    if 'expression(' in stylesheet.lower():
+        raise ValueError('CSS tidak valid.')
+    for required in ('nama', 'nim', 'nomor_sertifikat', 'mata_kuliah', 'periode'):
+        if not re.search(r'{{\s*' + required + r'\s*}}', markup):
+            raise ValueError(f'Placeholder {{{{{required}}}}} wajib ada.')
+
+
+def image_data_url(field):
+    if not field:
+        return ''
+    with field.open('rb') as source:
+        content = source.read()
+    mime = 'image/png' if content.startswith(b'\x89PNG') else 'image/jpeg'
+    return f'data:{mime};base64,{base64.b64encode(content).decode()}'
+
+
+def render_markup(markup, values):
+    return TOKEN_PATTERN.sub(lambda match: html.escape(str(values[match.group(1)]), quote=True), markup)

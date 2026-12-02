@@ -394,6 +394,8 @@ class TemplateSertifikatAsleb(models.Model):
     gaya = models.CharField(max_length=12, choices=GAYA_CHOICES, default='klasik')
     warna_utama = models.CharField(max_length=7, default='#173579')
     warna_aksen = models.CharField(max_length=7, default='#e8ad16')
+    markup_html = models.TextField(blank=True)
+    stylesheet_css = models.TextField(blank=True)
     judul = models.CharField(max_length=100, default='SERTIFIKAT')
     pengantar = models.CharField(max_length=250, default='Universitas Trisakti memberikan penghargaan kepada')
     keterangan = models.CharField(max_length=250, default='Atas partisipasinya sebagai Asisten Laboratorium')

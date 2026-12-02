@@ -466,24 +466,30 @@ class MataKuliahAslebForm(forms.ModelForm):
 
 
 class TemplateSertifikatAslebForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound and not self.instance.pk:
+            from .certificate_markup import DEFAULT_CSS, DEFAULT_HTML
+            self.fields['markup_html'].initial = DEFAULT_HTML
+            self.fields['stylesheet_css'].initial = DEFAULT_CSS
+
     class Meta:
         model = TemplateSertifikatAsleb
         fields = [
-            'nama', 'gaya', 'warna_utama', 'warna_aksen', 'judul', 'pengantar', 'keterangan',
+            'nama', 'markup_html', 'stylesheet_css', 'judul', 'pengantar', 'keterangan',
             'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri',
             'tanda_tangan_kiri', 'latar',
         ]
         widgets = {
-            'warna_utama': forms.TextInput(attrs={'type': 'color'}),
-            'warna_aksen': forms.TextInput(attrs={'type': 'color'}),
+            'markup_html': forms.Textarea(attrs={'rows': 18, 'spellcheck': 'false', 'class': 'font-mono text-sm'}),
+            'stylesheet_css': forms.Textarea(attrs={'rows': 16, 'spellcheck': 'false', 'class': 'font-mono text-sm'}),
             'latar': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
             'tanda_tangan_kiri': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
         }
         labels = {
             'nama': 'Nama template',
-            'gaya': 'Desain',
-            'warna_utama': 'Warna utama',
-            'warna_aksen': 'Warna aksen',
+            'markup_html': 'HTML sertifikat',
+            'stylesheet_css': 'CSS sertifikat',
             'latar': 'Gambar latar opsional (tanpa teks)',
             'jabatan_penanda_tangan_kiri': 'Jabatan penanda tangan kiri',
             'nama_penanda_tangan_kiri': 'Nama penanda tangan kiri',
@@ -494,6 +500,8 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
         cleaned = super().clean()
         from PIL import Image, UnidentifiedImageError
         for field in ('latar', 'tanda_tangan_kiri'):
+            if field not in self.files:
+                continue
             upload = cleaned.get(field)
             if not upload:
                 continue
@@ -513,21 +521,19 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
             self.add_error('nama_penanda_tangan_kiri', 'Nama penanda tangan kiri wajib diisi.')
         if not cleaned.get('tanda_tangan_kiri'):
             self.add_error('tanda_tangan_kiri', 'Tanda tangan kiri wajib diunggah.')
+        html = cleaned.get('markup_html', '')
+        css = cleaned.get('stylesheet_css', '')
+        if not html or not css:
+            self.add_error('markup_html', 'HTML dan CSS wajib diisi.')
+        if len(html) > 30000 or len(css) > 20000:
+            self.add_error('markup_html', 'Template terlalu panjang.')
+        if html:
+            from .certificate_markup import validate_certificate_markup
+            try:
+                validate_certificate_markup(html, css)
+            except ValueError as exc:
+                self.add_error('markup_html', str(exc))
         return cleaned
-
-    def clean_warna_utama(self):
-        return self._clean_hex_color('warna_utama')
-
-    def clean_warna_aksen(self):
-        return self._clean_hex_color('warna_aksen')
-
-    def _clean_hex_color(self, field):
-        import re
-        value = self.cleaned_data[field]
-        if not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
-            raise forms.ValidationError('Pilih warna yang valid.')
-        return value.lower()
-
 
 class TandaTanganKepalaLabForm(forms.ModelForm):
     class Meta:
