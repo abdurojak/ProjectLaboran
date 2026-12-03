@@ -41,7 +41,7 @@ footer { margin: 16mm 8% 0; display: flex; justify-content: space-between; }
 TOKENS = {
     'judul', 'nomor_sertifikat', 'pengantar', 'nama', 'nim', 'keterangan',
     'mata_kuliah', 'periode', 'jabatan_kajur', 'nama_kajur', 'ttd_kajur',
-    'laboratorium', 'nama_kepala_lab', 'ttd_kepala_lab', 'latar', 'background_sertifikat',
+    'laboratorium', 'nama_kepala_lab', 'kepala_lab', 'ttd_kepala_lab', 'latar', 'background_sertifikat',
     'tahun_akademik', 'semester_akademik', 'semester',
 }
 TOKEN_PATTERN = re.compile(r'{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}')

@@ -62,6 +62,7 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
             'ttd_kajur': image_data_url(template.tanda_tangan_kiri),
             'laboratorium': laboratorium.nama,
             'nama_kepala_lab': laboratorium.kepala_lab,
+            'kepala_lab': laboratorium.kepala_lab,
             'ttd_kepala_lab': image_data_url(laboratorium.tanda_tangan_kepala_lab),
             'latar': image_data_url(template.latar),
         }

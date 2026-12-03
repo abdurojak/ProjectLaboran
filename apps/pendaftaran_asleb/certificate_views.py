@@ -12,7 +12,7 @@ from apps.ruangan.models import RuanganLab
 
 from .forms import NomorSertifikatPeriodeForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
 from .models import PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
-from .certificate_markup import academic_period_labels
+from .certificate_markup import TOKENS, academic_period_labels
 from .sertifikat import issue_sertificates_for_period, render_sertifikat
 
 
@@ -58,6 +58,7 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         'selected_period': selected_period,
         'tahun_akademik': tahun_akademik,
         'semester_akademik': semester_akademik,
+        'placeholder_tokens': sorted(TOKENS),
         'periods': PeriodeAsleb.objects.all()[:20],
         'number_form': NomorSertifikatPeriodeForm(instance=selected_period),
         'period_has_certificates': SertifikatAsleb.objects.filter(periode=selected_period).exists(),

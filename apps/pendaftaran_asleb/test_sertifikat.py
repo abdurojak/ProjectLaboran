@@ -143,7 +143,7 @@ class SertifikatAslebTests(TestCase):
             validate_certificate_markup(DEFAULT_HTML, DEFAULT_CSS + '@import url(https://example.com/x.css);')
 
     def test_html_css_template_renders_one_page_with_signatures(self):
-        self.template.markup_html = DEFAULT_HTML
+        self.template.markup_html = DEFAULT_HTML + '<p>{{kepala_lab}}</p>'
         self.template.stylesheet_css = DEFAULT_CSS
         self.template.save(update_fields=['markup_html', 'stylesheet_css'])
         content = render_sertifikat(
@@ -156,6 +156,7 @@ class SertifikatAslebTests(TestCase):
         self.assertIn('Aslab Contoh', text)
         self.assertIn('0642201401', text)
         self.assertIn('Kepala Pemrograman', text)
+        self.assertEqual(text.count('Kepala Pemrograman'), 2)
         document.close()
 
     def test_background_alias_is_rendered_in_pdf(self):
@@ -301,6 +302,7 @@ class SertifikatAslebTests(TestCase):
         self.assertContains(self.client.get(page), self.lab.nama)
         page_response = self.client.get(page)
         self.assertContains(page_response, 'name="kode_template"')
+        self.assertContains(page_response, '<code>kepala_lab</code>', html=True)
         self.assertNotContains(page_response, 'name="markup_html"')
         self.assertNotContains(page_response, 'name="stylesheet_css"')
         url = PenggunaLoginRequiredMiddleware.internal_path(
