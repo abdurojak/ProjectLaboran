@@ -71,6 +71,9 @@ def split_certificate_code(code):
     markup = (code[:match.start()] + code[match.end():]).strip()
     markup = re.sub(r'<!doctype\s+html\s*>', '', markup, flags=re.IGNORECASE)
     markup = re.sub(r'</?(?:html|head|body)(?:\s[^>]*)?>', '', markup, flags=re.IGNORECASE).strip()
+    markup = re.sub(r'<meta\s+charset\s*=\s*["\']?utf-?8["\']?\s*/?>', '', markup, flags=re.IGNORECASE)
+    markup = re.sub(r'<meta\s+name\s*=\s*["\']viewport["\']\s+content\s*=\s*["\'][^"\']*["\']\s*/?>', '', markup, flags=re.IGNORECASE)
+    markup = re.sub(r'<title\b[^>]*>.*?</title\s*>', '', markup, flags=re.IGNORECASE | re.DOTALL).strip()
     if not markup or not stylesheet:
         raise ValueError('HTML dan CSS tidak boleh kosong.')
     return markup, stylesheet
@@ -106,15 +109,27 @@ def validate_certificate_markup(markup, stylesheet):
     css_without_backgrounds = CSS_BACKGROUND_PATTERN.sub('', stylesheet)
     if re.search(r'@import\b|@font-face\b|url\s*\(', css_without_backgrounds, re.IGNORECASE):
         raise ValueError('CSS tidak boleh mengambil aset eksternal.')
-    if '{{' in css_without_backgrounds or '}}' in css_without_backgrounds:
-        raise ValueError('Placeholder CSS tidak dikenal.')
+    css_tokens = TOKEN_PATTERN.findall(css_without_backgrounds)
+    if css_tokens:
+        raise ValueError(
+            f'Placeholder CSS {{{{{css_tokens[0]}}}}} tidak didukung. '
+            'Untuk gambar latar, gunakan url("{{background_sertifikat}}").'
+        )
+    css_without_literals = re.sub(r'(["\']){{\1', '', css_without_backgrounds)
+    if '{{' in css_without_literals or '}}' in css_without_literals:
+        raise ValueError('Format placeholder CSS tidak valid. Untuk gambar latar, gunakan url("{{background_sertifikat}}").')
     if re.search(r'</\s*style\b|<\s*script\b', stylesheet, re.IGNORECASE):
         raise ValueError('CSS tidak valid.')
     if 'expression(' in stylesheet.lower():
         raise ValueError('CSS tidak valid.')
-    for required in ('nama', 'nim', 'nomor_sertifikat', 'mata_kuliah', 'periode'):
+    for required in ('nama', 'nim', 'nomor_sertifikat', 'mata_kuliah'):
         if not re.search(r'{{\s*' + required + r'\s*}}', markup):
             raise ValueError(f'Placeholder {{{{{required}}}}} wajib ada.')
+    if not re.search(r'{{\s*periode\s*}}', markup) and not all(
+        re.search(r'{{\s*' + token + r'\s*}}', markup)
+        for token in ('tahun_akademik', 'semester')
+    ):
+        raise ValueError('Placeholder {{periode}} atau {{tahun_akademik}} dan {{semester}} wajib ada.')
 
 
 def image_data_url(field):

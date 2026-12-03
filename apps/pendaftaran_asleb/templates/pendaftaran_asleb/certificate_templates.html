@@ -101,6 +101,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const markup = code.replace(style[0], '')
             .replace(/<!doctype\s+html\s*>/gi, '')
             .replace(/<\/?(?:html|head|body)(?:\s[^>]*)?>/gi, '')
+            .replace(/<meta\s+charset\s*=\s*["']?utf-?8["']?\s*\/?>/gi, '')
+            .replace(/<meta\s+name\s*=\s*["']viewport["']\s+content\s*=\s*["'][^"']*["']\s*\/?>/gi, '')
+            .replace(/<title\b[^>]*>[\s\S]*?<\/title\s*>/gi, '')
             .replace(/{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}/g, (match, key) => escapeText(values[key] ?? match));
         const css = style[1].replace(/{{\s*(background_sertifikat|latar)\s*}}/g, backgroundData).replace(/<\/style/gi, '<\\/style');
         preview.srcdoc = '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"><style>' + css + '</style></head><body>' + markup + '</body></html>';

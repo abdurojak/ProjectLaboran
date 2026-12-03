@@ -113,6 +113,20 @@ class SertifikatAslebTests(TestCase):
         validate_certificate_markup(DEFAULT_HTML, DEFAULT_CSS)
         combined = combine_certificate_code(DEFAULT_HTML, DEFAULT_CSS)
         self.assertEqual(split_certificate_code(combined), (DEFAULT_HTML, DEFAULT_CSS.strip()))
+        full_document = ('<!DOCTYPE html><html><head><meta charset="UTF-8">'
+                         '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+                         '<title>Sertifikat</title><style>p { color: black; }</style></head>'
+                         '<body>' + DEFAULT_HTML + '</body></html>')
+        markup, css = split_certificate_code(full_document)
+        self.assertEqual(markup, DEFAULT_HTML)
+        validate_certificate_markup(markup, css)
+        unsafe_document = full_document.replace('<meta charset="UTF-8">', '<meta http-equiv="refresh" content="0;url=https://example.com">')
+        with self.assertRaisesRegex(ValueError, 'meta'):
+            validate_certificate_markup(*split_certificate_code(unsafe_document))
+        with self.assertRaisesRegex(ValueError, r'Placeholder CSS \{\{nama\}\} tidak didukung'):
+            validate_certificate_markup(DEFAULT_HTML, DEFAULT_CSS + '.name { color: {{nama}}; }')
+        alternate_period = DEFAULT_HTML.replace('{{periode}}', '{{tahun_akademik}} - {{semester}}')
+        validate_certificate_markup(alternate_period, DEFAULT_CSS + '.signature img[src^="{{"] { display: none; }')
         background_html = DEFAULT_HTML + '<img src="{{background_sertifikat}}" width="10" height="10">'
         background_css = DEFAULT_CSS + '.stamp { background-image: url("{{background_sertifikat}}"); }'
         validate_certificate_markup(background_html, background_css)
