@@ -56,6 +56,7 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
             'periode': periode.nama,
             'tahun_akademik': tahun_akademik,
             'semester_akademik': semester_akademik,
+            'semester': semester_akademik,
             'jabatan_kajur': template.jabatan_penanda_tangan_kiri,
             'nama_kajur': template.nama_penanda_tangan_kiri,
             'ttd_kajur': image_data_url(template.tanda_tangan_kiri),

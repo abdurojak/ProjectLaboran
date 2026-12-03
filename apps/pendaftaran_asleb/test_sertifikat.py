@@ -99,14 +99,14 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(academic_period_labels(self.period), ('2024/2025', 'Genap'))
         second_half = PeriodeAsleb.get_for_date(date(2026, 9, 1))
         self.assertEqual(academic_period_labels(second_half), ('2026/2027', 'Ganjil'))
-        self.template.markup_html = DEFAULT_HTML + '<p>{{tahun_akademik}} - {{semester_akademik}}</p>'
+        self.template.markup_html = DEFAULT_HTML + '<p>{{tahun_akademik}} - {{semester_akademik}} - {{semester}}</p>'
         self.template.stylesheet_css = DEFAULT_CSS
         pdf = render_sertifikat(
             self.template, nama='Aslab Contoh', nim='0642201401',
             periode=self.period, mata_kuliah=['Pemrograman'], laboratorium=self.lab,
         )
         document = pypdfium2.PdfDocument(pdf)
-        self.assertIn('2024/2025 - Genap', document[0].get_textpage().get_text_range())
+        self.assertIn('2024/2025 - Genap - Genap', document[0].get_textpage().get_text_range())
         document.close()
 
     def test_markup_placeholders_are_escaped_and_external_content_rejected(self):
