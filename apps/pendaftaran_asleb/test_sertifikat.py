@@ -16,7 +16,7 @@ from apps.ruangan.models import RuanganLab
 
 from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .certificate_markup import (
-    DEFAULT_CSS, DEFAULT_HTML, combine_certificate_code, render_markup,
+    DEFAULT_CSS, DEFAULT_HTML, academic_period_labels, combine_certificate_code, render_markup,
     render_stylesheet, split_certificate_code, validate_certificate_markup,
 )
 from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, render_sertifikat
@@ -94,6 +94,20 @@ class SertifikatAslebTests(TestCase):
 
     def test_number_parts_are_manual_and_month_year_automatic(self):
         self.assertEqual(format_nomor_sertifikat(self.period, 40), '40/PL.06/FTI-TIF/VI/2025')
+
+    def test_academic_year_and_semester_follow_six_month_period(self):
+        self.assertEqual(academic_period_labels(self.period), ('2024/2025', 'Genap'))
+        second_half = PeriodeAsleb.get_for_date(date(2026, 9, 1))
+        self.assertEqual(academic_period_labels(second_half), ('2026/2027', 'Ganjil'))
+        self.template.markup_html = DEFAULT_HTML + '<p>{{tahun_akademik}} - {{semester_akademik}}</p>'
+        self.template.stylesheet_css = DEFAULT_CSS
+        pdf = render_sertifikat(
+            self.template, nama='Aslab Contoh', nim='0642201401',
+            periode=self.period, mata_kuliah=['Pemrograman'], laboratorium=self.lab,
+        )
+        document = pypdfium2.PdfDocument(pdf)
+        self.assertIn('2024/2025 - Genap', document[0].get_textpage().get_text_range())
+        document.close()
 
     def test_markup_placeholders_are_escaped_and_external_content_rejected(self):
         validate_certificate_markup(DEFAULT_HTML, DEFAULT_CSS)

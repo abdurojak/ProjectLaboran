@@ -31,7 +31,7 @@
     <section class="surface-card p-5 md:p-7">
         <h2 class="text-lg font-bold text-slate-900">{% if editing_draft %}Ubah draf: {{ editing_draft.nama }}{% else %}Template baru{% endif %}</h2>
         <p class="mt-1 text-sm text-slate-600">Tulis CSS di dalam <code>&lt;style&gt;...&lt;/style&gt;</code>, lalu HTML di bawahnya. Placeholder <code>&#123;&#123;nama&#125;&#125;</code>, <code>&#123;&#123;nim&#125;&#125;</code>, dan <code>&#123;&#123;background_sertifikat&#125;&#125;</code> diisi otomatis.</p>
-        <form id="certificate-editor" method="post" enctype="multipart/form-data" action="{% if editing_draft %}{% url 'pendaftaran_asleb:certificate_template_update' editing_draft.pk %}{% else %}{% url 'pendaftaran_asleb:certificate_template_create' %}{% endif %}" class="mt-5 grid gap-4 md:grid-cols-2">
+        <form id="certificate-editor" method="post" enctype="multipart/form-data" action="{% if editing_draft %}{% url 'pendaftaran_asleb:certificate_template_update' editing_draft.pk %}{% else %}{% url 'pendaftaran_asleb:certificate_template_create' %}{% endif %}" data-period-name="{{ selected_period.nama }}" data-academic-year="{{ tahun_akademik }}" data-academic-semester="{{ semester_akademik }}" class="mt-5 grid gap-4 md:grid-cols-2">
             {% csrf_token %}
             {% for field in form %}<div class="min-w-0 {% if field.name == 'kode_template' or field.name == 'pengantar' or field.name == 'keterangan' %}md:col-span-2{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<p class="mt-1 text-sm text-rose-700">{{ field.errors|join:", " }}</p>{% endif %}</div>{% endfor %}
             <div class="md:col-span-2 min-w-0">
@@ -87,7 +87,9 @@ document.addEventListener('DOMContentLoaded', () => {
             pengantar: form.elements.namedItem('pengantar').value,
             nama: 'Contoh Nama Aslab', nim: '000000000000',
             keterangan: form.elements.namedItem('keterangan').value,
-            mata_kuliah: 'Contoh Mata Kuliah', periode: 'Juli - Desember 2026',
+            mata_kuliah: 'Contoh Mata Kuliah', periode: form.dataset.periodName,
+            tahun_akademik: form.dataset.academicYear,
+            semester_akademik: form.dataset.academicSemester,
             jabatan_kajur: form.elements.namedItem('jabatan_penanda_tangan_kiri').value,
             nama_kajur: form.elements.namedItem('nama_penanda_tangan_kiri').value,
             ttd_kajur: '', laboratorium: 'Laboratorium Pemrograman',

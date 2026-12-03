@@ -16,7 +16,7 @@ from apps.core.emails import send_branded_email
 from apps.pengguna.models import PengalamanPengguna, Pengguna
 
 from .models import PendaftaranAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
-from .certificate_markup import image_data_url, render_markup, render_stylesheet, validate_certificate_markup
+from .certificate_markup import academic_period_labels, image_data_url, render_markup, render_stylesheet, validate_certificate_markup
 
 
 def _draw_text(pdf, text, *, y, font, maximum, width, lines=1, x=421):
@@ -44,6 +44,7 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
         validate_certificate_markup(template.markup_html, template.stylesheet_css)
         from xhtml2pdf import pisa
 
+        tahun_akademik, semester_akademik = academic_period_labels(periode)
         values = {
             'judul': template.judul,
             'nomor_sertifikat': nomor or format_nomor_sertifikat(periode, periode.nomor_awal_sertifikat),
@@ -53,6 +54,8 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
             'keterangan': template.keterangan,
             'mata_kuliah': ', '.join(mata_kuliah),
             'periode': periode.nama,
+            'tahun_akademik': tahun_akademik,
+            'semester_akademik': semester_akademik,
             'jabatan_kajur': template.jabatan_penanda_tangan_kiri,
             'nama_kajur': template.nama_penanda_tangan_kiri,
             'ttd_kajur': image_data_url(template.tanda_tangan_kiri),

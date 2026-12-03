@@ -42,6 +42,7 @@ TOKENS = {
     'judul', 'nomor_sertifikat', 'pengantar', 'nama', 'nim', 'keterangan',
     'mata_kuliah', 'periode', 'jabatan_kajur', 'nama_kajur', 'ttd_kajur',
     'laboratorium', 'nama_kepala_lab', 'ttd_kepala_lab', 'latar', 'background_sertifikat',
+    'tahun_akademik', 'semester_akademik',
 }
 TOKEN_PATTERN = re.compile(r'{{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*}}')
 STYLE_PATTERN = re.compile(r'<style\s*>(.*?)</style\s*>', re.IGNORECASE | re.DOTALL)
@@ -53,6 +54,12 @@ CSS_BACKGROUND_PATTERN = re.compile(
 
 def combine_certificate_code(markup, stylesheet):
     return f'<style>\n{stylesheet.strip()}\n</style>\n\n{markup.strip()}'
+
+
+def academic_period_labels(period):
+    if period.semester == 1:
+        return f'{period.tahun - 1}/{period.tahun}', 'Genap'
+    return f'{period.tahun}/{period.tahun + 1}', 'Ganjil'
 
 
 def split_certificate_code(code):

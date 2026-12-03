@@ -12,6 +12,7 @@ from apps.ruangan.models import RuanganLab
 
 from .forms import NomorSertifikatPeriodeForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
 from .models import PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .certificate_markup import academic_period_labels
 from .sertifikat import issue_sertificates_for_period, render_sertifikat
 
 
@@ -29,6 +30,7 @@ def _certificate_templates_page(request, form=None, draft_override=None):
     current = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
     selected_period = (PeriodeAsleb.objects.filter(pk=request.GET.get('period')).first()
                        if request.GET.get('period', '').isdigit() else None) or PeriodeAsleb.get_for_date()
+    tahun_akademik, semester_akademik = academic_period_labels(selected_period)
     draft = draft_override
     if request.GET.get('edit', '').isdigit():
         draft = TemplateSertifikatAsleb.objects.filter(pk=request.GET['edit'], disetujui_pada__isnull=True).first()
@@ -54,6 +56,8 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         'templates': TemplateSertifikatAsleb.objects.all(),
         'current_template': current,
         'selected_period': selected_period,
+        'tahun_akademik': tahun_akademik,
+        'semester_akademik': semester_akademik,
         'periods': PeriodeAsleb.objects.all()[:20],
         'number_form': NomorSertifikatPeriodeForm(instance=selected_period),
         'period_has_certificates': SertifikatAsleb.objects.filter(periode=selected_period).exists(),
