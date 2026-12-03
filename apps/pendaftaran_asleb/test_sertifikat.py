@@ -189,6 +189,15 @@ class SertifikatAslebTests(TestCase):
         self.assertIn('Aslab Contoh', document[0].get_textpage().get_text_range())
         document.close()
 
+    def test_background_placeholder_requires_uploaded_image(self):
+        self.template.markup_html = DEFAULT_HTML + '<img src="{{background_sertifikat}}" alt="">'
+        self.template.stylesheet_css = DEFAULT_CSS
+        with self.assertRaisesRegex(ValueError, 'Gambar latar sertifikat belum diunggah'):
+            render_sertifikat(
+                self.template, nama='Aslab Contoh', nim='0642201401',
+                periode=self.period, mata_kuliah=['Pemrograman'], laboratorium=self.lab,
+            )
+
     def test_modern_design_renders_dynamic_fields_without_background_image(self):
         self.template.gaya = 'modern'
         self.template.warna_utama = '#173579'

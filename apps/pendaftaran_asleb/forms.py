@@ -537,6 +537,8 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
                 validate_certificate_markup(html, css)
             except ValueError as exc:
                 self.add_error('kode_template', str(exc))
+        if '{{background_sertifikat}}' in html and not cleaned.get('latar'):
+            self.add_error('latar', 'Unggah gambar latar yang digunakan oleh kode template.')
         cleaned['markup_html'] = html
         cleaned['stylesheet_css'] = css
         return cleaned
