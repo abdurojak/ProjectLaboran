@@ -14,12 +14,12 @@ from apps.pengguna.models import PengalamanPengguna, Pengguna
 from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
 from apps.ruangan.models import RuanganLab
 
-from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .certificate_markup import (
     DEFAULT_CSS, DEFAULT_HTML, academic_period_labels, combine_certificate_code, render_markup,
     render_stylesheet, split_certificate_code, validate_certificate_markup,
 )
-from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, render_sertifikat
+from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, preview_certificate_number, render_sertifikat
 
 
 class SertifikatAslebTests(TestCase):
@@ -94,6 +94,48 @@ class SertifikatAslebTests(TestCase):
 
     def test_number_parts_are_manual_and_month_year_automatic(self):
         self.assertEqual(format_nomor_sertifikat(self.period, 40), '40/PL.06/FTI-TIF/VI/2025')
+
+    def test_preview_numbers_follow_issue_order_and_keep_issued_number(self):
+        first = self._user('0642201401', 'Aslab Satu')
+        second = self._user('0642201402', 'Aslab Dua')
+        self._registration(first)
+        self._registration(second)
+        self.assertEqual(preview_certificate_number(self.period, first.nim_nik, self.lab.pk),
+                         '40/PL.06/FTI-TIF/VI/2025')
+        self.assertEqual(preview_certificate_number(self.period, second.nim_nik, self.lab.pk),
+                         '41/PL.06/FTI-TIF/VI/2025')
+        SertifikatAsleb.objects.create(
+            nim=first.nim_nik, nama=first.nama_pengguna, periode=self.period,
+            laboratorium=self.lab, template=self.template, mata_kuliah=self.matkul.nama,
+            nomor_urut=40, nomor='40/PL.06/FTI-TIF/VI/2025', berkas='sertifikat_asleb/terbit/test.pdf',
+        )
+        self.assertEqual(preview_certificate_number(self.period, first.nim_nik, self.lab.pk),
+                         '40/PL.06/FTI-TIF/VI/2025')
+        self.assertEqual(preview_certificate_number(self.period, second.nim_nik, self.lab.pk),
+                         '41/PL.06/FTI-TIF/VI/2025')
+
+    def test_preview_pdf_uses_selected_aslab_number(self):
+        users = [self._user('0642201401', 'Aslab Satu'), self._user('0642201402', 'Aslab Dua')]
+        records = []
+        for user in users:
+            self._registration(user)
+            registration = PendaftaranAsleb.objects.get(nim=user.nim_nik, periode=self.period)
+            records.append(RiwayatAsleb.objects.create(
+                nim=user.nim_nik, nama=user.nama_pengguna, periode=self.period,
+                matkul=self.matkul, metode_rekening='bank', source_pendaftaran_id=registration.pk,
+            ))
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_preview', args=[self.template.pk]),
+        )
+        for record, number in zip(records, (40, 41)):
+            response = self.client.get(url, {'record': record.pk})
+            self.assertEqual(response.status_code, 200)
+            document = pypdfium2.PdfDocument(response.content)
+            self.assertIn(f'{number}/PL.06/FTI-TIF/VI/2025', document[0].get_textpage().get_text_range())
+            document.close()
 
     def test_academic_year_and_semester_follow_six_month_period(self):
         self.assertEqual(academic_period_labels(self.period), ('2024/2025', 'Genap'))

@@ -13,7 +13,7 @@ from apps.ruangan.models import RuanganLab
 from .forms import NomorSertifikatPeriodeForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
 from .models import PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .certificate_markup import TOKENS, academic_period_labels
-from .sertifikat import issue_sertificates_for_period, render_sertifikat
+from .sertifikat import issue_sertificates_for_period, preview_certificate_number, render_sertifikat
 
 
 def _laboran(request):
@@ -143,7 +143,11 @@ def certificate_template_preview(request, pk):
     template = get_object_or_404(TemplateSertifikatAsleb, pk=pk)
     record = None
     if request.GET.get('record'):
-        record = get_object_or_404(RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium'), pk=request.GET['record'])
+        record = get_object_or_404(
+            RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium').filter(
+                matkul__laboratorium__laboran_akun=request.current_pengguna,
+            ), pk=request.GET['record'],
+        )
     else:
         record = RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium').filter(
             matkul__laboratorium__laboran_akun=request.current_pengguna,
@@ -154,14 +158,16 @@ def certificate_template_preview(request, pk):
                                                     matkul__laboratorium=lab)
                        .order_by('matkul__nama').values_list('matkul__nama', flat=True).distinct())
         nama, nim, periode = record.nama, record.nim, record.periode
+        nomor = preview_certificate_number(periode, nim, lab.pk)
     else:
         lab = RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True,
                                         tanda_tangan_kepala_lab__gt='').first()
         periode = PeriodeAsleb.get_for_date()
         nama, nim, courses = 'Contoh Nama Aslab', '000000000000', ['Contoh Mata Kuliah']
+        nomor = 'CONTOH'
     try:
         pdf = render_sertifikat(template, nama=nama, nim=nim, periode=periode,
-                                mata_kuliah=courses, laboratorium=lab)
+                                mata_kuliah=courses, laboratorium=lab, nomor=nomor or 'BELUM TERSEDIA')
     except (OSError, ValueError) as exc:
         return HttpResponse(f'Pratinjau tidak dapat dibuat: {exc}', status=400, content_type='text/plain')
     if not template.ditinjau_pada:

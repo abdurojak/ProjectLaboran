@@ -37,6 +37,48 @@ def format_nomor_sertifikat(periode, urut):
     return f'{urut}/{periode.kode_sertifikat}/{periode.kode_unit_sertifikat}/{roman[periode.selesai.month - 1]}/{periode.selesai.year}'
 
 
+def certificate_candidates(period, nims=None):
+    records = RiwayatAsleb.objects.filter(periode=period).select_related('matkul__laboratorium').order_by('nim', 'matkul__nama')
+    if nims is not None:
+        records = records.filter(nim__in=nims)
+    grouped = {}
+
+    def add_course(nim, name, course):
+        lab = course.laboratorium
+        if not lab:
+            raise ValueError(f'Laboratorium mata kuliah {course.nama} belum ditentukan.')
+        entry = grouped.setdefault((nim, lab.pk), {'nama': name, 'matkul': [], 'lab': lab})
+        if course.nama not in entry['matkul']:
+            entry['matkul'].append(course.nama)
+
+    for record in records:
+        add_course(record.nim, record.nama, record.matkul)
+    registrations = PendaftaranAsleb.objects.filter(
+        periode=period, status='digenerate',
+    ).select_related('matkul__laboratorium').order_by('nim', 'matkul__nama')
+    if nims is not None:
+        registrations = registrations.filter(nim__in=nims)
+    for registration in registrations:
+        add_course(registration.nim, registration.nama, registration.matkul)
+    return grouped
+
+
+def preview_certificate_number(period, nim, lab_id):
+    existing = SertifikatAsleb.objects.filter(nim=nim, periode=period, laboratorium_id=lab_id).first()
+    if existing:
+        return existing.nomor
+    last_number = SertifikatAsleb.objects.filter(periode=period).aggregate(value=Max('nomor_urut'))['value']
+    next_number = (last_number + 1) if last_number is not None else period.nomor_awal_sertifikat
+    issued = set(SertifikatAsleb.objects.filter(periode=period).values_list('nim', 'laboratorium_id'))
+    for candidate_nim, candidate_lab_id in certificate_candidates(period):
+        if (candidate_nim, candidate_lab_id) in issued or not Pengguna.objects.filter(nim_nik=candidate_nim).exists():
+            continue
+        if (candidate_nim, candidate_lab_id) == (nim, lab_id):
+            return format_nomor_sertifikat(period, next_number)
+        next_number += 1
+    return None
+
+
 def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None):
     if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
         raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
@@ -183,27 +225,7 @@ def issue_sertificates_for_period(period, nims=None):
         return 0
     if not template.nama_penanda_tangan_kiri or not template.tanda_tangan_kiri:
         raise ValueError('Template aktif belum memiliki nama dan tanda tangan penanda tangan kiri.')
-    records = RiwayatAsleb.objects.filter(periode=period).select_related('matkul__laboratorium').order_by('nim', 'matkul__nama')
-    if nims is not None:
-        records = records.filter(nim__in=nims)
-    grouped = {}
-    def add_course(nim, name, course):
-        lab = course.laboratorium
-        if not lab:
-            raise ValueError(f'Laboratorium mata kuliah {course.nama} belum ditentukan.')
-        entry = grouped.setdefault((nim, lab.pk), {'nama': name, 'matkul': [], 'lab': lab})
-        if course.nama not in entry['matkul']:
-            entry['matkul'].append(course.nama)
-
-    for record in records:
-        add_course(record.nim, record.nama, record.matkul)
-    registrations = PendaftaranAsleb.objects.filter(
-        periode=period, status='digenerate',
-    ).select_related('matkul__laboratorium').order_by('nim', 'matkul__nama')
-    if nims is not None:
-        registrations = registrations.filter(nim__in=nims)
-    for registration in registrations:
-        add_course(registration.nim, registration.nama, registration.matkul)
+    grouped = certificate_candidates(period, nims)
     created_count = 0
     last_number = SertifikatAsleb.objects.filter(periode=period).aggregate(value=Max('nomor_urut'))['value']
     next_number = (last_number + 1) if last_number is not None else period.nomor_awal_sertifikat
