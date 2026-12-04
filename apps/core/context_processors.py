@@ -199,6 +199,7 @@ SIDEBAR_LINKS = [
         ],
     },
     {'title': 'Ruangan', 'icon': 'door-open', 'url': 'ruangan:ruangan_list', 'namespace': 'ruangan', 'roles': {ADMIN_ROLE, LABORAN_ROLE, ASISTEN_LAB_ROLE, MAHASISWA_ROLE}},
+    {'title': 'Tanda Tangan Sertifikat', 'icon': 'signature', 'url': 'pendaftaran_asleb:certificate_templates', 'namespace': 'pendaftaran_asleb', 'url_names': {'certificate_templates', 'certificate_chair_update', 'certificate_head_update'}, 'roles': {ADMIN_ROLE}},
     {
         'title': 'Chat', 'icon': 'messages-square', 'url': 'pengguna:list',
         'namespace': 'pengguna', 'url_names': {'list', 'chat_room'},
@@ -222,7 +223,7 @@ SIDEBAR_LINKS = [
 
 MAHASISWA_VISIBLE_NAMESPACES = {'core', 'dashboard', 'kalender', 'peminjaman', 'jadwal', 'asleb', 'ruangan', 'pengguna'}
 ASISTEN_LAB_HIDDEN_NAMESPACES = {'inventaris', 'barang_tertinggal', 'asleb', 'pendaftaran_asleb'}
-ADMIN_VISIBLE_NAMESPACES = {'core', 'dashboard', 'kalender', 'pengguna', 'ruangan', 'asleb'}
+ADMIN_VISIBLE_NAMESPACES = {'core', 'dashboard', 'kalender', 'pengguna', 'ruangan', 'asleb', 'pendaftaran_asleb'}
 
 PUBLIC_PAGE_META = {
     ('pengguna', 'login'): {'title': 'Login', 'icon': 'log-in'},

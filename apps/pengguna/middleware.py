@@ -239,7 +239,7 @@ class PenggunaLoginRequiredMiddleware:
         if pengguna_id and not is_exempt:
             resolved = resolve(path)
             namespace = resolved.namespace
-            if pengguna.role == 'admin' and namespace not in self.ADMIN_ALLOWED_NAMESPACES and not (namespace == 'asleb' and resolved.url_name in {'honor_list', 'honor_batches'}):
+            if pengguna.role == 'admin' and namespace not in self.ADMIN_ALLOWED_NAMESPACES and not (namespace == 'asleb' and resolved.url_name in {'honor_list', 'honor_batches'}) and not (namespace == 'pendaftaran_asleb' and resolved.url_name in {'certificate_templates', 'certificate_chair_update', 'certificate_head_update'}):
                 return redirect('dashboard:home')
 
             if pengguna.role == 'mahasiswa' and not self.mahasiswa_can_access(namespace, path, resolved, pengguna):

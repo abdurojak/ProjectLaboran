@@ -3,8 +3,8 @@
 {% block content %}
 <section class="mx-auto w-full max-w-5xl space-y-8">
     <header class="flex flex-wrap items-center justify-between gap-3">
-        <div><p class="text-sm font-bold text-teal-700">Pendaftaran Aslab</p><h1 class="text-2xl font-black text-slate-900">Sertifikat Aslab</h1></div>
-        <a class="btn-secondary" href="{% url 'pendaftaran_asleb:pendaftaran_list' %}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali</a>
+        <div><p class="text-sm font-bold text-teal-700">Pendaftaran Aslab</p><h1 class="text-2xl font-black text-slate-900">{% if signature_only %}Tanda Tangan Sertifikat{% else %}Sertifikat Aslab{% endif %}</h1></div>
+        <a class="btn-secondary" href="{% if signature_only %}{% url 'dashboard:home' %}{% else %}{% url 'pendaftaran_asleb:pendaftaran_list' %}{% endif %}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali</a>
     </header>
     <section id="certificate-chair" class="surface-card p-5 md:p-7">
         <h2 class="text-lg font-bold text-slate-900">Ketua Jurusan Teknik Informatika</h2>
@@ -27,10 +27,11 @@
                 <div class="min-w-0"><label for="head-signature-{{ lab.pk }}">Tanda tangan Kepala Lab</label><input id="head-signature-{{ lab.pk }}" name="tanda_tangan_kepala_lab" type="file" accept="image/png,image/jpeg" {% if not lab.tanda_tangan_kepala_lab %}required{% endif %}>{% if lab.tanda_tangan_kepala_lab %}<p class="mt-1 text-sm text-emerald-700">Tanda tangan tersimpan. Pilih berkas baru untuk mengganti.</p>{% endif %}</div>
                 <button class="btn-secondary" type="submit"><i data-lucide="save" class="h-4 w-4"></i>Simpan</button>
             </form>
-            {% empty %}<p class="py-4 text-sm text-slate-600">Belum ada laboratorium yang ditugaskan ke akun Anda.</p>{% endfor %}
+            {% empty %}<p class="py-4 text-sm text-slate-600">Belum ada laboratorium.</p>{% endfor %}
         </div>
     </section>
-    <section id="certificate-editor-section" class="surface-card p-5 md:p-7">
+    {% if not signature_only %}
+    <section class="surface-card p-5 md:p-7">
         <h2 class="text-lg font-bold text-slate-900">Nomor sertifikat</h2>
         <div class="mt-3 flex flex-wrap gap-2">{% for period in periods %}<a class="btn-secondary" href="{% url 'pendaftaran_asleb:certificate_templates' %}?period={{ period.pk }}">{{ period.nama }}</a>{% endfor %}</div>
         <p class="mt-3 text-sm text-slate-600">{{ selected_period.nama }} · nomor berurutan mulai {{ selected_period.nomor_awal_sertifikat }}/{{ selected_period.kode_sertifikat }}/{{ selected_period.kode_unit_sertifikat }}/bulan Romawi/tahun.</p>
@@ -38,7 +39,7 @@
         <form method="post" action="{% url 'pendaftaran_asleb:certificate_period_number_update' selected_period.pk %}" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">{% csrf_token %}{% for field in number_form %}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}<button class="btn-secondary" type="submit">Simpan nomor</button></form>
         {% endif %}
     </section>
-    <section class="surface-card p-5 md:p-7">
+    <section id="certificate-editor-section" class="surface-card p-5 md:p-7">
         <h2 class="text-lg font-bold text-slate-900">{% if editing_draft %}Ubah draf: {{ editing_draft.nama }}{% else %}Template baru{% endif %}</h2>
         <p class="mt-1 text-sm text-slate-600">Tulis CSS di dalam <code>&lt;style&gt;...&lt;/style&gt;</code>, lalu HTML di bawahnya. Placeholder <code>&#123;&#123;nama&#125;&#125;</code>, <code>&#123;&#123;nim&#125;&#125;</code>, dan <code>&#123;&#123;background_sertifikat&#125;&#125;</code> diisi otomatis.</p>
         <details class="mt-2 text-sm text-slate-600"><summary class="cursor-pointer font-semibold">Placeholder tersedia</summary><p class="mt-2 leading-7">{% for token in placeholder_tokens %}<code>{{ token }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}</p></details>
@@ -79,6 +80,7 @@
         <h2 class="text-lg font-bold text-slate-900">Arsip sertifikat</h2>
         <div class="mt-4 divide-y divide-slate-200">{% for certificate in issued %}<div class="flex flex-wrap items-center justify-between gap-3 py-3"><div class="min-w-0"><p class="font-semibold text-slate-900">{{ certificate.nama }} · {{ certificate.nim }}</p><p class="break-words text-sm text-slate-600">{{ certificate.nomor }} · {{ certificate.periode.nama }} · {{ certificate.mata_kuliah }} · {% if certificate.dikirim_pada %}Email terkirim{% else %}Email belum terkirim{% endif %}</p></div><a class="btn-secondary" href="{{ certificate.berkas.url }}" target="_blank" rel="noopener"><i data-lucide="file-down" class="h-4 w-4"></i>PDF</a></div>{% empty %}<p class="text-sm text-slate-600">Belum ada sertifikat terbit.</p>{% endfor %}</div>
     </section>
+    {% endif %}
 </section>
 {% verbatim %}<script>
 function initCertificateEditor() {
@@ -156,7 +158,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!response.ok || !response.url.includes('/sertifikat/')) throw new Error('Penyimpanan gagal. Coba lagi.');
             const next = new DOMParser().parseFromString(await response.text(), 'text/html');
-            if (!next.querySelector('#certificate-template-list')) throw new Error('Respons server tidak sesuai. Coba lagi.');
+            if (!next.querySelector(kind === 'chair' ? '#certificate-chair' : kind === 'head' ? '#certificate-heads' : '#certificate-template-list')) throw new Error('Respons server tidak sesuai. Coba lagi.');
             const serverError = next.querySelector('[data-app-content] .border-rose-200.bg-rose-50');
             const errors = next.querySelectorAll('#certificate-editor-section .text-rose-700');
             if (serverError || errors.length) {
@@ -167,12 +169,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error(serverError?.textContent.trim() || Array.from(errors, item => item.textContent.trim()).join('; '));
             }
             const editedDraft = kind === 'delete' && form.action.match(/\/template\/(\d+)\/hapus\//)?.[1] === document.querySelector('#certificate-editor').action.match(/\/template\/(\d+)\/ubah\//)?.[1];
-            document.querySelector('#certificate-template-list').replaceWith(next.querySelector('#certificate-template-list'));
+            if (next.querySelector('#certificate-template-list')) document.querySelector('#certificate-template-list').replaceWith(next.querySelector('#certificate-template-list'));
             if (kind === 'head') document.querySelector('#certificate-heads').replaceWith(next.querySelector('#certificate-heads'));
             if (kind === 'chair') {
                 document.querySelector('#certificate-chair').replaceWith(next.querySelector('#certificate-chair'));
-                document.querySelector('#certificate-editor').dataset.chairName = next.querySelector('#certificate-editor').dataset.chairName;
-                document.querySelector('#certificate-editor').dispatchEvent(new Event('input'));
+                if (document.querySelector('#certificate-editor')) {
+                    document.querySelector('#certificate-editor').dataset.chairName = next.querySelector('#certificate-editor').dataset.chairName;
+                    document.querySelector('#certificate-editor').dispatchEvent(new Event('input'));
+                }
             }
             if (kind === 'draft' || editedDraft) {
                 document.querySelector('#certificate-editor-section').replaceWith(next.querySelector('#certificate-editor-section'));

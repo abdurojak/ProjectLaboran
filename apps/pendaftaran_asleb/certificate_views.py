@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.core.permissions import can_manage_lab_operations
+from apps.core.permissions import can_manage_lab_operations, is_admin
 from apps.ruangan.models import RuanganLab
 
 from .forms import NomorSertifikatPeriodeForm, PenandaTanganJurusanForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
@@ -22,13 +22,18 @@ def _laboran(request):
     return can_manage_lab_operations(getattr(request, 'current_pengguna', None))
 
 
+def _signature_manager(request):
+    pengguna = getattr(request, 'current_pengguna', None)
+    return can_manage_lab_operations(pengguna) or is_admin(pengguna)
+
+
 def certificate_templates(request):
     return _certificate_templates_page(request)
 
 
 def _certificate_templates_page(request, form=None, draft_override=None):
-    if not _laboran(request):
-        return HttpResponseForbidden('Hanya laboran yang dapat mengelola template sertifikat.')
+    if not _signature_manager(request):
+        return HttpResponseForbidden('Hanya laboran atau admin yang dapat mengelola tanda tangan sertifikat.')
     current = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
     selected_period = (PeriodeAsleb.objects.filter(pk=request.GET.get('period')).first()
                        if request.GET.get('period', '').isdigit() else None) or PeriodeAsleb.get_for_date()
@@ -51,7 +56,11 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         )
         form.fields['nama'].initial = f'{copied.nama} - salinan'
     chair = PenandaTanganJurusan.objects.filter(pk=1).first()
+    signature_only = is_admin(request.current_pengguna)
+    labs = (RuanganLab.objects.all() if signature_only else
+            RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True).distinct())
     return render(request, 'pendaftaran_asleb/certificate_templates.html', {
+        'signature_only': signature_only,
         'form': form,
         'chair': chair,
         'chair_form': PenandaTanganJurusanForm(instance=chair),
@@ -59,7 +68,7 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         'chair_name': certificate_chair(current)[1] if current else '',
         'chair_complete': bool(chair and chair.nama and chair.tanda_tangan),
         'editing_draft': draft,
-        'labs': RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True).distinct(),
+        'labs': labs,
         'templates': TemplateSertifikatAsleb.objects.all(),
         'current_template': current,
         'selected_period': selected_period,
@@ -79,8 +88,8 @@ def _certificate_templates_page(request, form=None, draft_override=None):
 
 @require_POST
 def certificate_chair_update(request):
-    if not _laboran(request):
-        return HttpResponseForbidden('Hanya laboran yang dapat mengelola Ketua Jurusan.')
+    if not _signature_manager(request):
+        return HttpResponseForbidden('Hanya laboran atau admin yang dapat mengelola Ketua Jurusan.')
     chair, _ = PenandaTanganJurusan.objects.get_or_create(pk=1)
     old_signature = chair.tanda_tangan.name
     form = PenandaTanganJurusanForm(request.POST, request.FILES, instance=chair)
@@ -96,9 +105,12 @@ def certificate_chair_update(request):
 
 @require_POST
 def certificate_head_update(request, pk):
-    if not _laboran(request):
-        return HttpResponseForbidden('Hanya laboran yang dapat mengelola tanda tangan kepala lab.')
-    lab = get_object_or_404(RuanganLab, pk=pk, laboran_akun=request.current_pengguna)
+    if not _signature_manager(request):
+        return HttpResponseForbidden('Hanya laboran atau admin yang dapat mengelola tanda tangan kepala lab.')
+    labs = RuanganLab.objects.all() if is_admin(request.current_pengguna) else RuanganLab.objects.filter(
+        laboran_akun=request.current_pengguna,
+    )
+    lab = get_object_or_404(labs, pk=pk)
     old_signature = lab.tanda_tangan_kepala_lab.name
     form = TandaTanganKepalaLabForm(request.POST, request.FILES, instance=lab)
     if form.is_valid():

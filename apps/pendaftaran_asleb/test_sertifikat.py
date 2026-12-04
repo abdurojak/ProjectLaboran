@@ -594,3 +594,41 @@ class SertifikatAslebTests(TestCase):
             self.assertIn('Ketua Jurusan Baru', text)
             self.assertNotIn('Nama Lama', text)
             document.close()
+
+    def test_admin_manages_all_signatures_but_not_template_editor(self):
+        admin = self._user('999003', 'Super Admin', 'admin')
+        other_lab = RuanganLab.objects.create(
+            kode='LAB-INACTIVE', nama='Laboratorium Tidak Aktif', aktif=False,
+        )
+        session = self.client.session
+        session['pengguna_id'] = admin.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(reverse('pendaftaran_asleb:certificate_templates'))
+        response = self.client.get(page)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Tanda Tangan Sertifikat')
+        self.assertContains(response, self.lab.nama)
+        self.assertContains(response, other_lab.nama)
+        self.assertNotContains(response, 'id="certificate-editor"')
+        self.assertIn('Tanda Tangan Sertifikat', [link['title'] for link in response.context['sidebar_links']])
+        with self.template.tanda_tangan_kiri.open('rb') as signature:
+            content = signature.read()
+        chair_url = PenggunaLoginRequiredMiddleware.internal_path(reverse('pendaftaran_asleb:certificate_chair_update'))
+        self.assertEqual(self.client.post(chair_url, {
+            'nama': 'Ketua Baru',
+            'tanda_tangan': SimpleUploadedFile('ketua.png', content, content_type='image/png'),
+        }).status_code, 302)
+        self.assertEqual(PenandaTanganJurusan.objects.get(pk=1).nama, 'Ketua Baru')
+        head_url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_head_update', args=[other_lab.pk]),
+        )
+        self.assertEqual(self.client.post(head_url, {
+            'kepala_lab': 'Kepala Baru',
+            'tanda_tangan_kepala_lab': SimpleUploadedFile('kepala.png', content, content_type='image/png'),
+        }).status_code, 302)
+        other_lab.refresh_from_db()
+        self.assertEqual(other_lab.kepala_lab, 'Kepala Baru')
+        create_url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_create'),
+        )
+        self.assertRedirects(self.client.post(create_url), reverse('dashboard:home'), fetch_redirect_response=False)
