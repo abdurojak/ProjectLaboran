@@ -388,6 +388,15 @@ class RiwayatAsleb(models.Model):
         return f'{self.nama} - {self.matkul} - {self.periode}'
 
 
+class PenandaTanganJurusan(models.Model):
+    jabatan = models.CharField(max_length=120, default='Ketua Jurusan Teknik Informatika')
+    nama = models.CharField(max_length=150, blank=True)
+    tanda_tangan = models.ImageField(upload_to='sertifikat_asleb/tanda_tangan/', blank=True)
+
+    def __str__(self):
+        return self.nama or self.jabatan
+
+
 class TemplateSertifikatAsleb(models.Model):
     GAYA_CHOICES = [('klasik', 'Klasik'), ('modern', 'Modern')]
     nama = models.CharField(max_length=120)

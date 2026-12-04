@@ -15,7 +15,7 @@ from reportlab.pdfgen import canvas
 from apps.core.emails import send_branded_email
 from apps.pengguna.models import PengalamanPengguna, Pengguna
 
-from .models import PendaftaranAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .models import PendaftaranAsleb, PenandaTanganJurusan, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .certificate_markup import academic_period_labels, image_data_url, render_markup, render_stylesheet, validate_certificate_markup
 
 
@@ -35,6 +35,13 @@ def _draw_text(pdf, text, *, y, font, maximum, width, lines=1, x=421):
 def format_nomor_sertifikat(periode, urut):
     roman = ('I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII')
     return f'{urut}/{periode.kode_sertifikat}/{periode.kode_unit_sertifikat}/{roman[periode.selesai.month - 1]}/{periode.selesai.year}'
+
+
+def certificate_chair(template):
+    shared = PenandaTanganJurusan.objects.filter(pk=1).first()
+    if shared and shared.nama and shared.tanda_tangan:
+        return shared.jabatan, shared.nama, shared.tanda_tangan
+    return template.jabatan_penanda_tangan_kiri, template.nama_penanda_tangan_kiri, template.tanda_tangan_kiri
 
 
 def certificate_candidates(period, nims=None):
@@ -117,6 +124,7 @@ def _render_html_certificates(template, certificates, *, preview=False):
         return images[field.name]
 
     background = image_url(template.latar)
+    chair_title, chair_name, chair_signature = certificate_chair(template)
     stylesheet = render_stylesheet(template.stylesheet_css, {
         'latar': background, 'background_sertifikat': background,
     })
@@ -146,9 +154,9 @@ def _render_html_certificates(template, certificates, *, preview=False):
             'tahun_akademik': tahun_akademik,
             'semester_akademik': semester_akademik,
             'semester': semester_akademik,
-            'jabatan_kajur': template.jabatan_penanda_tangan_kiri,
-            'nama_kajur': template.nama_penanda_tangan_kiri,
-            'ttd_kajur': image_url(template.tanda_tangan_kiri),
+            'jabatan_kajur': chair_title,
+            'nama_kajur': chair_name,
+            'ttd_kajur': image_url(chair_signature),
             'laboratorium': laboratorium.nama,
             'nama_kepala_lab': laboratorium.kepala_lab or 'Nama kepala lab belum diisi',
             'kepala_lab': laboratorium.kepala_lab or 'Nama kepala lab belum diisi',
@@ -252,8 +260,9 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
     ):
         _draw_text(pdf, value, y=y, font=font, maximum=size,
                    width=width - 110, lines=lines)
+    chair_title, chair_name, chair_signature = certificate_chair(template)
     for x, title, signer, signature in (
-        (218, template.jabatan_penanda_tangan_kiri, template.nama_penanda_tangan_kiri, template.tanda_tangan_kiri),
+        (218, chair_title, chair_name, chair_signature),
         (624, 'Kepala Laboratorium', laboratorium.kepala_lab, laboratorium.tanda_tangan_kepala_lab),
     ):
         _draw_text(pdf, title, y=150, font='Helvetica', maximum=12, width=310, lines=2, x=x)
@@ -295,7 +304,8 @@ def issue_sertificates_for_period(period, nims=None):
     template = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
     if not template:
         return 0
-    if not template.nama_penanda_tangan_kiri or not template.tanda_tangan_kiri:
+    _, chair_name, chair_signature = certificate_chair(template)
+    if not chair_name or not chair_signature:
         raise ValueError('Template aktif belum memiliki nama dan tanda tangan penanda tangan kiri.')
     grouped = certificate_candidates(period, nims)
     created_count = 0

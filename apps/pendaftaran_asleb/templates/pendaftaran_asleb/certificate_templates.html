@@ -6,6 +6,16 @@
         <div><p class="text-sm font-bold text-teal-700">Pendaftaran Aslab</p><h1 class="text-2xl font-black text-slate-900">Sertifikat Aslab</h1></div>
         <a class="btn-secondary" href="{% url 'pendaftaran_asleb:pendaftaran_list' %}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali</a>
     </header>
+    <section id="certificate-chair" class="surface-card p-5 md:p-7">
+        <h2 class="text-lg font-bold text-slate-900">Ketua Jurusan Teknik Informatika</h2>
+        <p class="mt-1 text-sm text-slate-600">Nama dan tanda tangan ini dipakai oleh semua lab pada sertifikat berikutnya.</p>
+        <form method="post" enctype="multipart/form-data" action="{% url 'pendaftaran_asleb:certificate_chair_update' %}" data-certificate-async="chair" data-no-global-loading="true" class="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+            {% csrf_token %}
+            <div class="min-w-0"><label for="{{ chair_form.nama.id_for_label }}">Nama Ketua Jurusan</label>{{ chair_form.nama }}</div>
+            <div class="min-w-0"><label for="{{ chair_form.tanda_tangan.id_for_label }}">Tanda tangan</label>{{ chair_form.tanda_tangan }}{% if chair.tanda_tangan %}<p class="mt-1 text-sm text-emerald-700">Tanda tangan tersimpan. Pilih berkas baru untuk mengganti.</p>{% endif %}</div>
+            <button class="btn-secondary" type="submit"><i data-lucide="save" class="h-4 w-4"></i>Simpan</button>
+        </form>
+    </section>
     <section id="certificate-heads" class="surface-card p-5 md:p-7">
         <h2 class="text-lg font-bold text-slate-900">Kepala laboratorium</h2>
         <p class="mt-1 text-sm text-slate-600">Nama dan tanda tangan berikut dipakai otomatis sesuai lab mata kuliah asleb.</p>
@@ -32,7 +42,7 @@
         <h2 class="text-lg font-bold text-slate-900">{% if editing_draft %}Ubah draf: {{ editing_draft.nama }}{% else %}Template baru{% endif %}</h2>
         <p class="mt-1 text-sm text-slate-600">Tulis CSS di dalam <code>&lt;style&gt;...&lt;/style&gt;</code>, lalu HTML di bawahnya. Placeholder <code>&#123;&#123;nama&#125;&#125;</code>, <code>&#123;&#123;nim&#125;&#125;</code>, dan <code>&#123;&#123;background_sertifikat&#125;&#125;</code> diisi otomatis.</p>
         <details class="mt-2 text-sm text-slate-600"><summary class="cursor-pointer font-semibold">Placeholder tersedia</summary><p class="mt-2 leading-7">{% for token in placeholder_tokens %}<code>{{ token }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}</p></details>
-        <form id="certificate-editor" method="post" enctype="multipart/form-data" action="{% if editing_draft %}{% url 'pendaftaran_asleb:certificate_template_update' editing_draft.pk %}{% else %}{% url 'pendaftaran_asleb:certificate_template_create' %}{% endif %}" data-certificate-async="draft" data-no-global-loading="true" data-period-name="{{ selected_period.nama }}" data-academic-year="{{ tahun_akademik }}" data-academic-semester="{{ semester_akademik }}" class="mt-5 grid gap-4 md:grid-cols-2">
+        <form id="certificate-editor" method="post" enctype="multipart/form-data" action="{% if editing_draft %}{% url 'pendaftaran_asleb:certificate_template_update' editing_draft.pk %}{% else %}{% url 'pendaftaran_asleb:certificate_template_create' %}{% endif %}" data-certificate-async="draft" data-no-global-loading="true" data-chair-title="{{ chair_title }}" data-chair-name="{{ chair_name }}" data-period-name="{{ selected_period.nama }}" data-academic-year="{{ tahun_akademik }}" data-academic-semester="{{ semester_akademik }}" class="mt-5 grid gap-4 md:grid-cols-2">
             {% csrf_token %}
             {% for field in form %}<div class="min-w-0 {% if field.name == 'kode_template' or field.name == 'pengantar' or field.name == 'keterangan' %}md:col-span-2{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<p class="mt-1 text-sm text-rose-700">{{ field.errors|join:", " }}</p>{% endif %}</div>{% endfor %}
             <div class="md:col-span-2 min-w-0">
@@ -49,7 +59,7 @@
         <p class="mt-1 text-sm text-slate-600">Draf dan template aktif tersedia untuk semua laboran. Template yang disetujui berlaku untuk semua lab; tanda tangan kepala lab mengikuti lab mata kuliah setiap asleb.</p>
         <div class="mt-3 space-y-3">{% for template in templates %}
             <div class="surface-card min-w-0 p-5">
-                <div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="font-bold text-slate-900">{{ template.nama }}</h3><p class="text-sm text-slate-600">{{ template.nama_penanda_tangan_kiri|default:"Tanda tangan kiri belum diisi" }} · {{ template.dibuat_pada|date:"d M Y" }}</p>{% if not template.tanda_tangan_kiri %}<p class="mt-1 text-sm font-semibold text-amber-700">Template lama belum memiliki tanda tangan kiri. Buat template baru sebelum menerbitkan sertifikat.</p>{% endif %}</div><span class="text-sm font-semibold {% if template.pk == current_template.pk %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if template.pk == current_template.pk %}Aktif{% elif template.disetujui_pada %}Pernah disetujui{% else %}Draf{% endif %}</span></div>
+                <div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="font-bold text-slate-900">{{ template.nama }}</h3><p class="text-sm text-slate-600">Ketua Jurusan bersama · {{ template.dibuat_pada|date:"d M Y" }}</p>{% if not chair_complete and not template.tanda_tangan_kiri %}<p class="mt-1 text-sm font-semibold text-amber-700">Isi tanda tangan Ketua Jurusan sebelum menerbitkan sertifikat.</p>{% endif %}</div><span class="text-sm font-semibold {% if template.pk == current_template.pk %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if template.pk == current_template.pk %}Aktif{% elif template.disetujui_pada %}Pernah disetujui{% else %}Draf{% endif %}</span></div>
                 <div class="mt-4 flex flex-wrap items-end gap-3">
                     {% if not template.disetujui_pada %}<a class="btn-secondary" href="{% url 'pendaftaran_asleb:certificate_templates' %}?edit={{ template.pk }}#certificate-editor"><i data-lucide="pencil" class="h-4 w-4"></i>Ubah HTML/CSS</a><form method="post" action="{% url 'pendaftaran_asleb:certificate_template_delete' template.pk %}" data-certificate-async="delete" data-no-global-loading="true" data-confirm-message="Hapus draf sertifikat {{ template.nama }}? Tindakan ini tidak dapat dibatalkan.">{% csrf_token %}<button type="submit" class="btn-secondary text-rose-700"><i data-lucide="trash-2" class="h-4 w-4"></i>Hapus</button></form>{% else %}<a class="btn-secondary" href="{% url 'pendaftaran_asleb:certificate_templates' %}?copy={{ template.pk }}#certificate-editor"><i data-lucide="copy" class="h-4 w-4"></i>Salin jadi draf</a>{% endif %}
                     <form action="{% url 'pendaftaran_asleb:certificate_template_preview' template.pk %}" method="get" target="_blank" data-no-global-loading="true" class="flex flex-wrap items-center gap-2"><input type="hidden" name="all" value="1"><input type="hidden" name="period" value="{{ selected_period.pk }}"><button class="btn-secondary" type="submit"><i data-lucide="eye" class="h-4 w-4"></i>Pratinjau semua lab</button><span class="text-xs text-slate-500">{{ selected_period.nama }}</span></form>
@@ -95,8 +105,8 @@ function initCertificateEditor() {
             tahun_akademik: form.dataset.academicYear,
             semester_akademik: form.dataset.academicSemester,
             semester: form.dataset.academicSemester,
-            jabatan_kajur: form.elements.namedItem('jabatan_penanda_tangan_kiri').value,
-            nama_kajur: form.elements.namedItem('nama_penanda_tangan_kiri').value,
+            jabatan_kajur: form.dataset.chairTitle,
+            nama_kajur: form.dataset.chairName,
             ttd_kajur: '', laboratorium: 'Laboratorium Pemrograman',
             nama_kepala_lab: 'Nama kepala lab', kepala_lab: 'Nama kepala lab', ttd_kepala_lab: '',
             latar: backgroundData, background_sertifikat: backgroundData,
@@ -159,6 +169,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const editedDraft = kind === 'delete' && form.action.match(/\/template\/(\d+)\/hapus\//)?.[1] === document.querySelector('#certificate-editor').action.match(/\/template\/(\d+)\/ubah\//)?.[1];
             document.querySelector('#certificate-template-list').replaceWith(next.querySelector('#certificate-template-list'));
             if (kind === 'head') document.querySelector('#certificate-heads').replaceWith(next.querySelector('#certificate-heads'));
+            if (kind === 'chair') {
+                document.querySelector('#certificate-chair').replaceWith(next.querySelector('#certificate-chair'));
+                document.querySelector('#certificate-editor').dataset.chairName = next.querySelector('#certificate-editor').dataset.chairName;
+                document.querySelector('#certificate-editor').dispatchEvent(new Event('input'));
+            }
             if (kind === 'draft' || editedDraft) {
                 document.querySelector('#certificate-editor-section').replaceWith(next.querySelector('#certificate-editor-section'));
                 initCertificateEditor();

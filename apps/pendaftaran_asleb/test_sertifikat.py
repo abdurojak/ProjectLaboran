@@ -15,7 +15,7 @@ from apps.pengguna.models import PengalamanPengguna, Pengguna
 from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
 from apps.ruangan.models import RuanganLab
 
-from .models import MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .models import MataKuliahAsleb, PendaftaranAsleb, PenandaTanganJurusan, PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .certificate_markup import (
     DEFAULT_CSS, DEFAULT_HTML, academic_period_labels, combine_certificate_code, render_markup,
     render_stylesheet, split_certificate_code, validate_certificate_markup,
@@ -557,3 +557,40 @@ class SertifikatAslebTests(TestCase):
         self.lab.refresh_from_db()
         self.assertEqual(self.lab.kepala_lab, 'Kepala Baru')
         self.assertTrue(self.lab.tanda_tangan_kepala_lab.name)
+
+    def test_chair_is_configured_once_for_all_templates(self):
+        second_template = TemplateSertifikatAsleb.objects.create(
+            nama='Template Kedua', dibuat_oleh=self.laboran,
+            nama_penanda_tangan_kiri='Nama Lama',
+        )
+        for template in (self.template, second_template):
+            template.markup_html = DEFAULT_HTML
+            template.stylesheet_css = DEFAULT_CSS
+            template.save(update_fields=['markup_html', 'stylesheet_css'])
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(reverse('pendaftaran_asleb:certificate_templates'))
+        response = self.client.get(page)
+        self.assertContains(response, 'Ketua Jurusan Teknik Informatika')
+        self.assertNotContains(response, 'name="nama_penanda_tangan_kiri"')
+        self.assertNotContains(response, 'name="tanda_tangan_kiri"')
+        url = PenggunaLoginRequiredMiddleware.internal_path(reverse('pendaftaran_asleb:certificate_chair_update'))
+        with self.template.tanda_tangan_kiri.open('rb') as signature:
+            content = signature.read()
+        response = self.client.post(url, {
+            'nama': 'Ketua Jurusan Baru',
+            'tanda_tangan': SimpleUploadedFile('ketua.png', content, content_type='image/png'),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PenandaTanganJurusan.objects.get(pk=1).nama, 'Ketua Jurusan Baru')
+        for template in (self.template, second_template):
+            pdf = render_sertifikat(
+                template, nama='Aslab Contoh', nim='0642201401', periode=self.period,
+                mata_kuliah=['Pemrograman'], laboratorium=self.lab,
+            )
+            document = pypdfium2.PdfDocument(pdf)
+            text = document[0].get_textpage().get_text_range()
+            self.assertIn('Ketua Jurusan Baru', text)
+            self.assertNotIn('Nama Lama', text)
+            document.close()

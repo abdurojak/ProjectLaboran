@@ -15,6 +15,7 @@ from .models import (
     PendaftaranAsleb,
     PengaturanBiayaTransfer,
     PeriodeAsleb,
+    PenandaTanganJurusan,
     TemplateSertifikatAsleb,
 )
 from .utils import extract_grade_from_transcript, is_passing_grade
@@ -483,25 +484,20 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
         model = TemplateSertifikatAsleb
         fields = [
             'nama', 'kode_template', 'judul', 'pengantar', 'keterangan',
-            'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri',
-            'tanda_tangan_kiri', 'latar',
+            'latar',
         ]
         widgets = {
             'latar': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
-            'tanda_tangan_kiri': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
         }
         labels = {
             'nama': 'Nama template',
             'latar': 'Gambar latar opsional (tanpa teks)',
-            'jabatan_penanda_tangan_kiri': 'Jabatan penanda tangan kiri',
-            'nama_penanda_tangan_kiri': 'Nama penanda tangan kiri',
-            'tanda_tangan_kiri': 'Tanda tangan kiri',
         }
 
     def clean(self):
         cleaned = super().clean()
         from PIL import Image, UnidentifiedImageError
-        for field in ('latar', 'tanda_tangan_kiri'):
+        for field in ('latar',):
             if field not in self.files:
                 continue
             upload = cleaned.get(field)
@@ -519,10 +515,6 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
                 self.add_error(field, 'Gambar tidak valid.')
             finally:
                 upload.seek(0)
-        if not cleaned.get('nama_penanda_tangan_kiri'):
-            self.add_error('nama_penanda_tangan_kiri', 'Nama penanda tangan kiri wajib diisi.')
-        if not cleaned.get('tanda_tangan_kiri'):
-            self.add_error('tanda_tangan_kiri', 'Tanda tangan kiri wajib diunggah.')
         from .certificate_markup import split_certificate_code, validate_certificate_markup
         code = cleaned.get('kode_template', '')
         try:
@@ -551,6 +543,41 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
             template.save()
             self.save_m2m()
         return template
+
+class PenandaTanganJurusanForm(forms.ModelForm):
+    class Meta:
+        model = PenandaTanganJurusan
+        fields = ['nama', 'tanda_tangan']
+        labels = {'nama': 'Nama Ketua Jurusan', 'tanda_tangan': 'Tanda tangan Ketua Jurusan'}
+        widgets = {
+            'tanda_tangan': forms.ClearableFileInput(attrs={'accept': 'image/png,image/jpeg'}),
+        }
+
+    def clean_nama(self):
+        name = self.cleaned_data['nama'].strip()
+        if not name:
+            raise forms.ValidationError('Nama Ketua Jurusan wajib diisi.')
+        return name
+
+    def clean_tanda_tangan(self):
+        from PIL import Image, UnidentifiedImageError
+
+        upload = self.cleaned_data.get('tanda_tangan')
+        if not upload:
+            raise forms.ValidationError('Tanda tangan Ketua Jurusan wajib diunggah.')
+        if upload.size > 5 * 1024 * 1024:
+            raise forms.ValidationError('Ukuran gambar maksimal 5 MB.')
+        try:
+            image = Image.open(upload)
+            if image.format not in {'PNG', 'JPEG'}:
+                raise forms.ValidationError('Gunakan gambar PNG atau JPEG.')
+            image.verify()
+        except (UnidentifiedImageError, OSError, ValueError) as exc:
+            raise forms.ValidationError('Gambar tidak valid.') from exc
+        finally:
+            upload.seek(0)
+        return upload
+
 
 class TandaTanganKepalaLabForm(forms.ModelForm):
     class Meta:

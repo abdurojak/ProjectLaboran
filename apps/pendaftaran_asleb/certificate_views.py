@@ -12,10 +12,10 @@ from django.views.decorators.http import require_POST
 from apps.core.permissions import can_manage_lab_operations
 from apps.ruangan.models import RuanganLab
 
-from .forms import NomorSertifikatPeriodeForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
-from .models import PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
+from .forms import NomorSertifikatPeriodeForm, PenandaTanganJurusanForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
+from .models import PenandaTanganJurusan, PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .certificate_markup import TOKENS, academic_period_labels
-from .sertifikat import issue_sertificates_for_period, preview_certificate_entries, preview_certificate_number, render_sertifikat, render_sertifikat_batch
+from .sertifikat import certificate_chair, issue_sertificates_for_period, preview_certificate_entries, preview_certificate_number, render_sertifikat, render_sertifikat_batch
 
 
 def _laboran(request):
@@ -42,8 +42,7 @@ def _certificate_templates_page(request, form=None, draft_override=None):
     if form is None:
         form = TemplateSertifikatAslebForm(instance=draft) if draft else TemplateSertifikatAslebForm()
     if copied and not form.is_bound:
-        for field in ('nama', 'judul', 'pengantar', 'keterangan',
-                      'jabatan_penanda_tangan_kiri', 'nama_penanda_tangan_kiri'):
+        for field in ('nama', 'judul', 'pengantar', 'keterangan'):
             value = getattr(copied, field)
             form.fields[field].initial = value
         from .certificate_markup import DEFAULT_CSS, DEFAULT_HTML, combine_certificate_code
@@ -51,8 +50,14 @@ def _certificate_templates_page(request, form=None, draft_override=None):
             copied.markup_html or DEFAULT_HTML, copied.stylesheet_css or DEFAULT_CSS,
         )
         form.fields['nama'].initial = f'{copied.nama} - salinan'
+    chair = PenandaTanganJurusan.objects.filter(pk=1).first()
     return render(request, 'pendaftaran_asleb/certificate_templates.html', {
         'form': form,
+        'chair': chair,
+        'chair_form': PenandaTanganJurusanForm(instance=chair),
+        'chair_title': certificate_chair(current)[0] if current else 'Ketua Jurusan Teknik Informatika',
+        'chair_name': certificate_chair(current)[1] if current else '',
+        'chair_complete': bool(chair and chair.nama and chair.tanda_tangan),
         'editing_draft': draft,
         'labs': RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True).distinct(),
         'templates': TemplateSertifikatAsleb.objects.all(),
@@ -70,6 +75,23 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         'completed_periods': PeriodeAsleb.objects.filter(selesai__lt=timezone.localdate()).order_by('-tahun', '-semester')[:20],
         'issued': SertifikatAsleb.objects.select_related('periode').order_by('-dibuat_pada')[:50],
     })
+
+
+@require_POST
+def certificate_chair_update(request):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat mengelola Ketua Jurusan.')
+    chair, _ = PenandaTanganJurusan.objects.get_or_create(pk=1)
+    old_signature = chair.tanda_tangan.name
+    form = PenandaTanganJurusanForm(request.POST, request.FILES, instance=chair)
+    if form.is_valid():
+        form.save()
+        if old_signature and old_signature != chair.tanda_tangan.name and not TemplateSertifikatAsleb.objects.filter(tanda_tangan_kiri=old_signature).exists():
+            transaction.on_commit(lambda name=old_signature: default_storage.delete(name))
+        messages.success(request, 'Data Ketua Jurusan tersimpan untuk semua sertifikat berikutnya.')
+    else:
+        messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
+    return redirect('pendaftaran_asleb:certificate_templates')
 
 
 @require_POST
@@ -235,7 +257,8 @@ def certificate_template_approve(request, pk):
     if not _laboran(request):
         return HttpResponseForbidden('Hanya laboran yang dapat menyetujui template.')
     template = get_object_or_404(TemplateSertifikatAsleb, pk=pk)
-    if not template.nama_penanda_tangan_kiri or not template.tanda_tangan_kiri:
+    _, chair_name, chair_signature = certificate_chair(template)
+    if not chair_name or not chair_signature:
         messages.error(request, 'Nama dan tanda tangan kiri wajib diisi pada template baru.')
     elif not template.ditinjau_pada:
         messages.error(request, 'Buka pratinjau PDF terlebih dahulu.')
