@@ -1,5 +1,3 @@
-from io import BytesIO
-
 from django.contrib import messages
 from django.core.files.storage import default_storage
 from django.db import transaction
@@ -8,7 +6,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from pypdf import PdfWriter
 
 from apps.core.permissions import can_manage_lab_operations
 from apps.ruangan.models import RuanganLab
@@ -16,7 +13,7 @@ from apps.ruangan.models import RuanganLab
 from .forms import NomorSertifikatPeriodeForm, TandaTanganKepalaLabForm, TemplateSertifikatAslebForm
 from .models import PeriodeAsleb, RiwayatAsleb, SertifikatAsleb, TemplateSertifikatAsleb
 from .certificate_markup import TOKENS, academic_period_labels
-from .sertifikat import issue_sertificates_for_period, preview_certificate_entries, preview_certificate_number, render_sertifikat
+from .sertifikat import issue_sertificates_for_period, preview_certificate_entries, preview_certificate_number, render_sertifikat, render_sertifikat_batch
 
 
 def _laboran(request):
@@ -159,17 +156,13 @@ def certificate_template_preview(request, pk):
             ]
             if not entries:
                 return HttpResponse('Belum ada asleb untuk periode dan laboratorium yang dipilih.', status=404, content_type='text/plain')
-            writer = PdfWriter()
-            for entry, number in entries:
-                pdf = render_sertifikat(
-                    template, nama=entry['nama'], nim=entry['nim'], periode=period,
-                    mata_kuliah=entry['matkul'], laboratorium=entry['lab'], nomor=number,
-                )
-                writer.append(BytesIO(pdf))
-            output = BytesIO()
-            writer.write(output)
-            writer.close()
-            pdf = output.getvalue()
+            pdf = render_sertifikat_batch(template, (
+                {
+                    'nama': entry['nama'], 'nim': entry['nim'], 'periode': period,
+                    'mata_kuliah': entry['matkul'], 'laboratorium': entry['lab'], 'nomor': number,
+                }
+                for entry, number in entries
+            ))
         except (OSError, ValueError) as exc:
             return HttpResponse(f'Pratinjau tidak dapat dibuat: {exc}', status=400, content_type='text/plain')
         if not template.ditinjau_pada:

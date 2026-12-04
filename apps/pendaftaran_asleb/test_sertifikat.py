@@ -174,6 +174,18 @@ class SertifikatAslebTests(TestCase):
         self.assertIn('41/PL.06/FTI-TIF/VI/2025', text)
         document.close()
 
+    def test_preview_forms_do_not_trigger_global_navigation_loader(self):
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_templates'),
+        )
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Pratinjau semua')
+        self.assertContains(response, 'data-no-global-loading="true"')
+
     def test_academic_year_and_semester_follow_six_month_period(self):
         self.assertEqual(academic_period_labels(self.period), ('2024/2025', 'Genap'))
         second_half = PeriodeAsleb.get_for_date(date(2026, 9, 1))

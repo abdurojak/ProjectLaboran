@@ -2946,7 +2946,7 @@
                 if (event.defaultPrevented || !form || form.matches('[hx-post], [hx-get], [hx-put], [hx-delete], [hx-patch]')) {
                     return;
                 }
-                if (form.closest('[data-no-global-loading="true"]')) {
+                if (form.closest('[data-no-global-loading="true"]') || form.target.toLowerCase() === '_blank') {
                     return;
                 }
                 showGlobalLoading(event);

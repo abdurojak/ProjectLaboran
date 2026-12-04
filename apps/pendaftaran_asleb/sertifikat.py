@@ -93,16 +93,43 @@ def preview_certificate_entries(period):
     return entries
 
 
-def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None):
-    if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
-        raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
-    if template.markup_html:
-        validate_certificate_markup(template.markup_html, template.stylesheet_css)
-        if '{{background_sertifikat}}' in template.markup_html and not template.latar:
-            raise ValueError('Gambar latar sertifikat belum diunggah pada template.')
-        from weasyprint import HTML
-        from weasyprint.urls import URLFetcher
+def _render_html_certificates(template, certificates):
+    from weasyprint import HTML
+    from weasyprint.urls import URLFetcher
 
+    validate_certificate_markup(template.markup_html, template.stylesheet_css)
+    if '{{background_sertifikat}}' in template.markup_html and not template.latar:
+        raise ValueError('Gambar latar sertifikat belum diunggah pada template.')
+
+    class CertificateURLFetcher(URLFetcher):
+        def fetch(self, url, headers=None):
+            if url.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,')):
+                return super().fetch(url, headers)
+            raise ValueError('Aset eksternal tidak diizinkan pada sertifikat.')
+
+    images = {}
+
+    def image_url(field):
+        if not field:
+            return ''
+        if field.name not in images:
+            images[field.name] = image_data_url(field)
+        return images[field.name]
+
+    background = image_url(template.latar)
+    stylesheet = render_stylesheet(template.stylesheet_css, {
+        'latar': background, 'background_sertifikat': background,
+    })
+    pages = []
+    for certificate in certificates:
+        nama = certificate['nama']
+        nim = certificate['nim']
+        periode = certificate['periode']
+        mata_kuliah = certificate['mata_kuliah']
+        laboratorium = certificate['laboratorium']
+        nomor = certificate['nomor']
+        if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
+            raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
         tahun_akademik, semester_akademik = academic_period_labels(periode)
         values = {
             'judul': template.judul,
@@ -118,37 +145,58 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
             'semester': semester_akademik,
             'jabatan_kajur': template.jabatan_penanda_tangan_kiri,
             'nama_kajur': template.nama_penanda_tangan_kiri,
-            'ttd_kajur': image_data_url(template.tanda_tangan_kiri),
+            'ttd_kajur': image_url(template.tanda_tangan_kiri),
             'laboratorium': laboratorium.nama,
             'nama_kepala_lab': laboratorium.kepala_lab,
             'kepala_lab': laboratorium.kepala_lab,
-            'ttd_kepala_lab': image_data_url(laboratorium.tanda_tangan_kepala_lab),
-            'latar': image_data_url(template.latar),
+            'ttd_kepala_lab': image_url(laboratorium.tanda_tangan_kepala_lab),
+            'latar': background,
+            'background_sertifikat': background,
         }
-        values['background_sertifikat'] = values['latar']
-
-        class CertificateURLFetcher(URLFetcher):
-            def fetch(self, url, headers=None):
-                if url.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,')):
-                    return super().fetch(url, headers)
-                raise ValueError('Aset eksternal tidak diizinkan pada sertifikat.')
-
         markup = render_markup(template.markup_html, values)
-        stylesheet = render_stylesheet(template.stylesheet_css, values)
-        try:
-            document = HTML(
-                string='<html><head><meta charset="utf-8"><style>' + stylesheet +
-                '</style></head><body>' + markup + '</body></html>',
-                url_fetcher=CertificateURLFetcher(),
-            ).render()
-            if len(document.pages) != 1:
-                raise ValueError('Sertifikat harus muat dalam satu halaman. Periksa ukuran HTML/CSS.')
-            content = document.write_pdf()
-        except Exception as exc:
-            if isinstance(exc, ValueError):
-                raise
-            raise ValueError('HTML/CSS sertifikat tidak dapat dirender. Periksa kode template.') from exc
-        return content
+        pages.append(f'<div class="labhub-certificate-sheet">{markup}</div>')
+
+    if not pages:
+        raise ValueError('Tidak ada sertifikat untuk dipratinjau.')
+    pagination = '.labhub-certificate-sheet + .labhub-certificate-sheet { break-before: page; }'
+    try:
+        document = HTML(
+            string='<html><head><meta charset="utf-8"><style>' + stylesheet + pagination +
+            '</style></head><body>' + ''.join(pages) + '</body></html>',
+            url_fetcher=CertificateURLFetcher(),
+        ).render()
+        if len(document.pages) != len(pages):
+            raise ValueError('Sertifikat harus muat satu orang per halaman. Periksa ukuran HTML/CSS.')
+        return document.write_pdf()
+    except Exception as exc:
+        if isinstance(exc, ValueError):
+            raise
+        raise ValueError('HTML/CSS sertifikat tidak dapat dirender. Periksa kode template.') from exc
+
+
+def render_sertifikat_batch(template, certificates):
+    certificates = list(certificates)
+    if template.markup_html:
+        return _render_html_certificates(template, certificates)
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for certificate in certificates:
+        writer.append(BytesIO(render_sertifikat(template, **certificate)))
+    output = BytesIO()
+    writer.write(output)
+    writer.close()
+    return output.getvalue()
+
+
+def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None):
+    if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
+        raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
+    if template.markup_html:
+        return _render_html_certificates(template, [{
+            'nama': nama, 'nim': nim, 'periode': periode, 'mata_kuliah': mata_kuliah,
+            'laboratorium': laboratorium, 'nomor': nomor,
+        }])
     width, height = 842, 595
     output = BytesIO()
     pdf = canvas.Canvas(output, pagesize=(width, height))
