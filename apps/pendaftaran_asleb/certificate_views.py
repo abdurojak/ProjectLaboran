@@ -65,7 +65,7 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         'number_form': NomorSertifikatPeriodeForm(instance=selected_period),
         'period_has_certificates': SertifikatAsleb.objects.filter(periode=selected_period).exists(),
         'sample_records': RiwayatAsleb.objects.filter(
-            matkul__laboratorium__laboran_akun=request.current_pengguna,
+            matkul__laboratorium__isnull=False,
         ).select_related('periode', 'matkul__laboratorium').order_by('-periode__tahun', '-periode__semester', 'nama')[:100],
         'completed_periods': PeriodeAsleb.objects.filter(selesai__lt=timezone.localdate()).order_by('-tahun', '-semester')[:20],
         'issued': SertifikatAsleb.objects.select_related('periode').order_by('-dibuat_pada')[:50],
@@ -175,16 +175,10 @@ def certificate_template_preview(request, pk):
         if not period_id.isdigit():
             return HttpResponse('Periode tidak valid.', status=400, content_type='text/plain')
         period = get_object_or_404(PeriodeAsleb, pk=period_id)
-        allowed_labs = set(RuanganLab.objects.filter(
-            laboran_akun=request.current_pengguna,
-        ).values_list('pk', flat=True))
         try:
-            entries = [
-                (entry, number) for entry, number in preview_certificate_entries(period)
-                if entry['lab'].pk in allowed_labs
-            ]
+            entries = preview_certificate_entries(period)
             if not entries:
-                return HttpResponse('Belum ada asleb untuk periode dan laboratorium yang dipilih.', status=404, content_type='text/plain')
+                return HttpResponse('Belum ada asleb untuk periode yang dipilih.', status=404, content_type='text/plain')
             pdf = render_sertifikat_batch(template, (
                 {
                     'nama': entry['nama'], 'nim': entry['nim'], 'periode': period,
@@ -204,14 +198,10 @@ def certificate_template_preview(request, pk):
     record = None
     if request.GET.get('record'):
         record = get_object_or_404(
-            RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium').filter(
-                matkul__laboratorium__laboran_akun=request.current_pengguna,
-            ), pk=request.GET['record'],
+            RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium'), pk=request.GET['record'],
         )
     else:
-        record = RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium').filter(
-            matkul__laboratorium__laboran_akun=request.current_pengguna,
-        ).first()
+        record = RiwayatAsleb.objects.select_related('periode', 'matkul__laboratorium').first()
     if record:
         lab = record.matkul.laboratorium
         courses = list(RiwayatAsleb.objects.filter(nim=record.nim, periode=record.periode,

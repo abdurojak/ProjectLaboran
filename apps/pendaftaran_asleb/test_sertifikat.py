@@ -145,7 +145,7 @@ class SertifikatAslebTests(TestCase):
             self.assertIn(f'{number}/PL.06/FTI-TIF/VI/2025', document[index].get_textpage().get_text_range())
         document.close()
 
-    def test_batch_preview_excludes_other_labs_and_handles_empty_period(self):
+    def test_batch_preview_includes_other_labs_and_handles_empty_period(self):
         session = self.client.session
         session['pengguna_id'] = self.laboran.pk
         session.save()
@@ -154,6 +154,8 @@ class SertifikatAslebTests(TestCase):
         )
         self.assertEqual(self.client.get(url, {'all': '1', 'period': self.period.pk}).status_code, 404)
         other_lab = RuanganLab.objects.create(kode='LAB-OTHER', nama='Laboratorium Lain', kepala_lab='Kepala Lain')
+        with self.lab.tanda_tangan_kepala_lab.open('rb') as signature:
+            other_lab.tanda_tangan_kepala_lab.save('ttd-lain.png', ContentFile(signature.read()), save=True)
         other_course = MataKuliahAsleb.objects.create(
             kode='CERT_OTHER', nama='Matkul Lain', dosen='Dosen', kelas='TIF-01', laboratorium=other_lab,
         )
@@ -168,10 +170,11 @@ class SertifikatAslebTests(TestCase):
         response = self.client.get(url, {'all': '1', 'period': self.period.pk})
         self.assertEqual(response.status_code, 200)
         document = pypdfium2.PdfDocument(response.content)
-        self.assertEqual(len(document), 1)
-        text = document[0].get_textpage().get_text_range()
+        self.assertEqual(len(document), 2)
+        text = ' '.join(page.get_textpage().get_text_range() for page in document)
         self.assertIn('Aslab Lab Saya', text)
-        self.assertNotIn('Aslab Lab Lain', text)
+        self.assertIn('Aslab Lab Lain', text)
+        self.assertIn('40/PL.06/FTI-TIF/VI/2025', text)
         self.assertIn('41/PL.06/FTI-TIF/VI/2025', text)
         document.close()
 
@@ -314,6 +317,47 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(experience.sertifikat_asleb.nomor, '40/PL.06/FTI-TIF/VI/2025')
         self.assertEqual(issue_sertificates_for_period(self.period), 0)
         self.assertEqual(PengalamanPengguna.objects.filter(pengguna=user).count(), 1)
+
+    def test_shared_template_previews_all_labs_with_their_own_heads(self):
+        other_laboran = self._user('999002', 'Laboran Data', 'laboran')
+        other_lab = RuanganLab.objects.create(kode='LAB-DATA', nama='Laboratorium Data', kepala_lab='Kepala Data')
+        other_lab.laboran_akun.add(other_laboran)
+        with self.lab.tanda_tangan_kepala_lab.open('rb') as signature:
+            other_lab.tanda_tangan_kepala_lab.save('ttd-data.png', ContentFile(signature.read()), save=True)
+        other_course = MataKuliahAsleb.objects.create(
+            kode='CERT_DATA', nama='Analitik Data', dosen='Dosen', kelas='TIF-02', laboratorium=other_lab,
+        )
+        first = self._user('0642201401', 'Aslab Pemrograman')
+        second = self._user('0642201402', 'Aslab Data')
+        self._registration(first)
+        PendaftaranAsleb.objects.create(
+            nama=second.nama_pengguna, nim=second.nim_nik, no_hp=second.no_hp,
+            email=second.email, program_studi=second.prodi, semester=4,
+            matkul=other_course, periode=self.period, status='digenerate',
+        )
+        self.template.markup_html = DEFAULT_HTML
+        self.template.stylesheet_css = DEFAULT_CSS
+        self.template.save(update_fields=['markup_html', 'stylesheet_css'])
+        session = self.client.session
+        session['pengguna_id'] = other_laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(reverse('pendaftaran_asleb:certificate_templates'))
+        self.assertContains(self.client.get(page), self.template.nama)
+        preview = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_preview', args=[self.template.pk]),
+        )
+        response = self.client.get(preview, {'all': '1', 'period': self.period.pk})
+        self.assertEqual(response.status_code, 200)
+        document = pypdfium2.PdfDocument(response.content)
+        self.assertEqual(len(document), 2)
+        text = ' '.join(page.get_textpage().get_text_range() for page in document)
+        self.assertIn('Aslab Pemrograman', text)
+        self.assertIn('Aslab Data', text)
+        self.assertIn('Kepala Pemrograman', text)
+        self.assertIn('Kepala Data', text)
+        document.close()
+        self.assertEqual(issue_sertificates_for_period(self.period), 2)
+        self.assertEqual(set(SertifikatAsleb.objects.values_list('template_id', flat=True)), {self.template.pk})
 
     def test_template_must_be_previewed_before_approval(self):
         self.template.disetujui_pada = None
