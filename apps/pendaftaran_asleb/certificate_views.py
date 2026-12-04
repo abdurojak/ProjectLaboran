@@ -1,6 +1,8 @@
 from django.contrib import messages
 from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import Q
+from django.db.models.deletion import ProtectedError
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -135,6 +137,33 @@ def certificate_template_update(request, pk):
         messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
         return _certificate_templates_page(request, form=form, draft_override=draft)
     return redirect(f'{reverse("pendaftaran_asleb:certificate_templates")}?edit={draft.pk}')
+
+
+@require_POST
+def certificate_template_delete(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat menghapus draf sertifikat.')
+    draft = get_object_or_404(TemplateSertifikatAsleb, pk=pk, disetujui_pada__isnull=True)
+    if SertifikatAsleb.objects.filter(template=draft).exists():
+        messages.error(request, 'Draf tidak dapat dihapus karena sudah dipakai sertifikat terbit.')
+        return redirect('pendaftaran_asleb:certificate_templates')
+    image_names = {field.name for field in (draft.latar, draft.tanda_tangan_kiri, draft.tanda_tangan) if field.name}
+    try:
+        with transaction.atomic():
+            draft.delete()
+            unused_images = [name for name in image_names if not TemplateSertifikatAsleb.objects.filter(
+                Q(latar=name) | Q(tanda_tangan_kiri=name) | Q(tanda_tangan=name),
+            ).exists()]
+            def delete_unused_images():
+                for name in unused_images:
+                    default_storage.delete(name)
+
+            transaction.on_commit(delete_unused_images)
+    except ProtectedError:
+        messages.error(request, 'Draf tidak dapat dihapus karena masih dipakai sertifikat terbit.')
+    else:
+        messages.success(request, 'Draf sertifikat dihapus.')
+    return redirect('pendaftaran_asleb:certificate_templates')
 
 
 def certificate_template_preview(request, pk):

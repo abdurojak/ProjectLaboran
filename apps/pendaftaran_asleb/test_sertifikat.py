@@ -3,6 +3,7 @@ from io import BytesIO
 from tempfile import TemporaryDirectory
 
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -335,6 +336,55 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(self.client.post(approve).status_code, 302)
         self.template.refresh_from_db()
         self.assertIsNotNone(self.template.disetujui_pada)
+
+    def test_only_unused_draft_can_be_deleted_and_its_image_is_removed(self):
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_delete', args=[self.template.pk]),
+        )
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.template.disetujui_pada = None
+        self.template.save(update_fields=['disetujui_pada'])
+        image_name = self.template.tanda_tangan_kiri.name
+        self.assertTrue(default_storage.exists(image_name))
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(TemplateSertifikatAsleb.objects.filter(pk=self.template.pk).exists())
+        self.assertFalse(default_storage.exists(image_name))
+
+    def test_draft_used_by_certificate_cannot_be_deleted(self):
+        self.template.disetujui_pada = None
+        self.template.save(update_fields=['disetujui_pada'])
+        SertifikatAsleb.objects.create(
+            nim='0642201401', nama='Aslab Satu', periode=self.period,
+            laboratorium=self.lab, template=self.template, mata_kuliah=self.matkul.nama,
+            nomor_urut=40, nomor='40/PL.06/FTI-TIF/VI/2025', berkas='sertifikat_asleb/terbit/test.pdf',
+        )
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_delete', args=[self.template.pk]),
+        )
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertTrue(TemplateSertifikatAsleb.objects.filter(pk=self.template.pk).exists())
+
+    def test_delete_button_is_visible_only_for_drafts(self):
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_templates'),
+        )
+        delete_path = reverse('pendaftaran_asleb:certificate_template_delete', args=[self.template.pk])
+        self.assertNotContains(self.client.get(page), delete_path)
+        self.template.disetujui_pada = None
+        self.template.save(update_fields=['disetujui_pada'])
+        self.assertContains(self.client.get(page), delete_path)
 
     def test_editing_draft_invalidates_previous_preview(self):
         self.template.disetujui_pada = None
