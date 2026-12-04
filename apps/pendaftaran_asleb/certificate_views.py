@@ -185,7 +185,7 @@ def certificate_template_preview(request, pk):
                     'mata_kuliah': entry['matkul'], 'laboratorium': entry['lab'], 'nomor': number,
                 }
                 for entry, number in entries
-            ))
+            ), preview=True)
         except (OSError, ValueError) as exc:
             return HttpResponse(f'Pratinjau tidak dapat dibuat: {exc}', status=400, content_type='text/plain')
         if not template.ditinjau_pada:
@@ -217,7 +217,8 @@ def certificate_template_preview(request, pk):
         nomor = 'CONTOH'
     try:
         pdf = render_sertifikat(template, nama=nama, nim=nim, periode=periode,
-                                mata_kuliah=courses, laboratorium=lab, nomor=nomor or 'BELUM TERSEDIA')
+                                mata_kuliah=courses, laboratorium=lab, nomor=nomor or 'BELUM TERSEDIA',
+                                preview=True)
     except (OSError, ValueError) as exc:
         return HttpResponse(f'Pratinjau tidak dapat dibuat: {exc}', status=400, content_type='text/plain')
     if not template.ditinjau_pada:

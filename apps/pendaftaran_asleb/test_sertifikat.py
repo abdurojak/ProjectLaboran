@@ -359,6 +359,27 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(issue_sertificates_for_period(self.period), 2)
         self.assertEqual(set(SertifikatAsleb.objects.values_list('template_id', flat=True)), {self.template.pk})
 
+    def test_preview_marks_missing_head_signature_without_allowing_issue(self):
+        user = self._user('0642201401', 'Aslab Satu')
+        self._registration(user)
+        self.template.markup_html = DEFAULT_HTML
+        self.template.stylesheet_css = DEFAULT_CSS
+        self.template.save(update_fields=['markup_html', 'stylesheet_css'])
+        self.lab.tanda_tangan_kepala_lab.delete(save=True)
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        preview = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_preview', args=[self.template.pk]),
+        )
+        response = self.client.get(preview, {'all': '1', 'period': self.period.pk})
+        self.assertEqual(response.status_code, 200)
+        document = pypdfium2.PdfDocument(response.content)
+        self.assertIn('Tanda tangan kepala lab belum diisi', document[0].get_textpage().get_text_range())
+        document.close()
+        with self.assertRaisesMessage(ValueError, 'tanda tangan kepala Laboratorium Pemrograman belum lengkap'):
+            issue_sertificates_for_period(self.period)
+
     def test_template_must_be_previewed_before_approval(self):
         self.template.disetujui_pada = None
         self.template.save(update_fields=['disetujui_pada'])

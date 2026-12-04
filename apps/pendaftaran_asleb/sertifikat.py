@@ -93,7 +93,7 @@ def preview_certificate_entries(period):
     return entries
 
 
-def _render_html_certificates(template, certificates):
+def _render_html_certificates(template, certificates, *, preview=False):
     from weasyprint import HTML
     from weasyprint.urls import URLFetcher
 
@@ -128,7 +128,10 @@ def _render_html_certificates(template, certificates):
         mata_kuliah = certificate['mata_kuliah']
         laboratorium = certificate['laboratorium']
         nomor = certificate['nomor']
-        if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
+        if not laboratorium:
+            raise ValueError('Laboratorium mata kuliah belum ditentukan.')
+        missing_head = not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab
+        if missing_head and not preview:
             raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
         tahun_akademik, semester_akademik = academic_period_labels(periode)
         values = {
@@ -147,18 +150,23 @@ def _render_html_certificates(template, certificates):
             'nama_kajur': template.nama_penanda_tangan_kiri,
             'ttd_kajur': image_url(template.tanda_tangan_kiri),
             'laboratorium': laboratorium.nama,
-            'nama_kepala_lab': laboratorium.kepala_lab,
-            'kepala_lab': laboratorium.kepala_lab,
+            'nama_kepala_lab': laboratorium.kepala_lab or 'Nama kepala lab belum diisi',
+            'kepala_lab': laboratorium.kepala_lab or 'Nama kepala lab belum diisi',
             'ttd_kepala_lab': image_url(laboratorium.tanda_tangan_kepala_lab),
             'latar': background,
             'background_sertifikat': background,
         }
         markup = render_markup(template.markup_html, values)
-        pages.append(f'<div class="labhub-certificate-sheet">{markup}</div>')
+        warning = ('<div class="labhub-signature-warning">PRATINJAU: Tanda tangan kepala lab belum diisi</div>'
+                   if missing_head else '')
+        pages.append(f'<div class="labhub-certificate-sheet">{markup}{warning}</div>')
 
     if not pages:
         raise ValueError('Tidak ada sertifikat untuk dipratinjau.')
-    pagination = '.labhub-certificate-sheet + .labhub-certificate-sheet { break-before: page; }'
+    pagination = '''.labhub-certificate-sheet { position: relative; }
+    .labhub-certificate-sheet + .labhub-certificate-sheet { break-before: page; }
+    .labhub-signature-warning { position: absolute; bottom: 7mm; left: 25%; width: 50%;
+        text-align: center; color: #b91c1c; background: white; font: bold 10pt Arial, sans-serif; }'''
     try:
         document = HTML(
             string='<html><head><meta charset="utf-8"><style>' + stylesheet + pagination +
@@ -174,10 +182,10 @@ def _render_html_certificates(template, certificates):
         raise ValueError('HTML/CSS sertifikat tidak dapat dirender. Periksa kode template.') from exc
 
 
-def render_sertifikat_batch(template, certificates):
+def render_sertifikat_batch(template, certificates, *, preview=False):
     certificates = list(certificates)
     if template.markup_html:
-        return _render_html_certificates(template, certificates)
+        return _render_html_certificates(template, certificates, preview=preview)
     from pypdf import PdfWriter
 
     writer = PdfWriter()
@@ -189,14 +197,16 @@ def render_sertifikat_batch(template, certificates):
     return output.getvalue()
 
 
-def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None):
-    if not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab:
+def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None, preview=False):
+    if (not preview or not template.markup_html) and (
+        not laboratorium or not laboratorium.kepala_lab or not laboratorium.tanda_tangan_kepala_lab
+    ):
         raise ValueError('Nama dan tanda tangan kepala laboratorium belum lengkap.')
     if template.markup_html:
         return _render_html_certificates(template, [{
             'nama': nama, 'nim': nim, 'periode': periode, 'mata_kuliah': mata_kuliah,
             'laboratorium': laboratorium, 'nomor': nomor,
-        }])
+        }], preview=preview)
     width, height = 842, 595
     output = BytesIO()
     pdf = canvas.Canvas(output, pagesize=(width, height))
