@@ -64,19 +64,33 @@ def certificate_candidates(period, nims=None):
 
 
 def preview_certificate_number(period, nim, lab_id):
-    existing = SertifikatAsleb.objects.filter(nim=nim, periode=period, laboratorium_id=lab_id).first()
-    if existing:
-        return existing.nomor
+    for entry, number in preview_certificate_entries(period):
+        if (entry['nim'], entry['lab'].pk) == (nim, lab_id):
+            return number
+    return None
+
+
+def preview_certificate_entries(period):
     last_number = SertifikatAsleb.objects.filter(periode=period).aggregate(value=Max('nomor_urut'))['value']
     next_number = (last_number + 1) if last_number is not None else period.nomor_awal_sertifikat
-    issued = set(SertifikatAsleb.objects.filter(periode=period).values_list('nim', 'laboratorium_id'))
-    for candidate_nim, candidate_lab_id in certificate_candidates(period):
-        if (candidate_nim, candidate_lab_id) in issued or not Pengguna.objects.filter(nim_nik=candidate_nim).exists():
+    issued = {
+        (certificate.nim, certificate.laboratorium_id): certificate.nomor
+        for certificate in SertifikatAsleb.objects.filter(periode=period)
+    }
+    candidates = certificate_candidates(period)
+    valid_nims = set(Pengguna.objects.filter(
+        nim_nik__in={nim for nim, _ in candidates},
+    ).values_list('nim_nik', flat=True))
+    entries = []
+    for (candidate_nim, candidate_lab_id), entry in candidates.items():
+        if candidate_nim not in valid_nims:
             continue
-        if (candidate_nim, candidate_lab_id) == (nim, lab_id):
-            return format_nomor_sertifikat(period, next_number)
-        next_number += 1
-    return None
+        number = issued.get((candidate_nim, candidate_lab_id))
+        if not number:
+            number = format_nomor_sertifikat(period, next_number)
+            next_number += 1
+        entries.append(({'nim': candidate_nim, **entry}, number))
+    return entries
 
 
 def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium, nomor=None):

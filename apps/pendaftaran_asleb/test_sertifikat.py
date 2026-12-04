@@ -136,6 +136,43 @@ class SertifikatAslebTests(TestCase):
             document = pypdfium2.PdfDocument(response.content)
             self.assertIn(f'{number}/PL.06/FTI-TIF/VI/2025', document[0].get_textpage().get_text_range())
             document.close()
+        response = self.client.get(url, {'all': '1', 'period': self.period.pk})
+        self.assertEqual(response.status_code, 200)
+        document = pypdfium2.PdfDocument(response.content)
+        self.assertEqual(len(document), 2)
+        for index, number in enumerate((40, 41)):
+            self.assertIn(f'{number}/PL.06/FTI-TIF/VI/2025', document[index].get_textpage().get_text_range())
+        document.close()
+
+    def test_batch_preview_excludes_other_labs_and_handles_empty_period(self):
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_preview', args=[self.template.pk]),
+        )
+        self.assertEqual(self.client.get(url, {'all': '1', 'period': self.period.pk}).status_code, 404)
+        other_lab = RuanganLab.objects.create(kode='LAB-OTHER', nama='Laboratorium Lain', kepala_lab='Kepala Lain')
+        other_course = MataKuliahAsleb.objects.create(
+            kode='CERT_OTHER', nama='Matkul Lain', dosen='Dosen', kelas='TIF-01', laboratorium=other_lab,
+        )
+        outsider = self._user('0642201401', 'Aslab Lab Lain')
+        member = self._user('0642201402', 'Aslab Lab Saya')
+        for user, course in ((outsider, other_course), (member, self.matkul)):
+            PendaftaranAsleb.objects.create(
+                nama=user.nama_pengguna, nim=user.nim_nik, no_hp=user.no_hp, email=user.email,
+                program_studi=user.prodi, semester=4, matkul=course, periode=self.period,
+                status='digenerate',
+            )
+        response = self.client.get(url, {'all': '1', 'period': self.period.pk})
+        self.assertEqual(response.status_code, 200)
+        document = pypdfium2.PdfDocument(response.content)
+        self.assertEqual(len(document), 1)
+        text = document[0].get_textpage().get_text_range()
+        self.assertIn('Aslab Lab Saya', text)
+        self.assertNotIn('Aslab Lab Lain', text)
+        self.assertIn('41/PL.06/FTI-TIF/VI/2025', text)
+        document.close()
 
     def test_academic_year_and_semester_follow_six_month_period(self):
         self.assertEqual(academic_period_labels(self.period), ('2024/2025', 'Genap'))
