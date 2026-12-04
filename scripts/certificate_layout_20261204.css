@@ -1,0 +1,29 @@
+
+/* Keep text within the printed guide areas of the background artwork. */
+.serial { top: 22.2%; height: 3.4%; font-size: 10pt; }
+.recipient {
+    top: 37.1%; left: 22%; width: 56%; height: 12%;
+    font-size: 30pt; line-height: 1.05; overflow-wrap: normal;
+}
+.nim { top: 51%; height: 4%; font-size: 15pt; }
+.achievement {
+    top: 0; left: 0; width: 100%; height: 100%;
+    display: block; line-height: 1.15;
+}
+.role {
+    position: absolute; top: 59%; left: 22%; width: 56%;
+    font-size: 11.5pt;
+}
+.course {
+    position: absolute; top: 63.2%; left: 20%; width: 60%;
+    font-size: 11.5pt; line-height: 1.15;
+}
+.period {
+    position: absolute; top: 68.5%; left: 25%; width: 50%;
+    font-size: 10pt;
+}
+.signatory { top: 72.5%; height: 18%; font-size: 10pt; }
+.position { height: 19%; }
+.signature { top: 18%; height: 57%; }
+.signature img { width: 37mm; height: 18mm; }
+.signatory-name { top: 92%; font-size: 10pt; }
