@@ -522,6 +522,8 @@ class SertifikatAslebTests(TestCase):
         older = TemplateSertifikatAsleb.objects.create(
             nama='Template lama', dibuat_oleh=self.laboran,
             disetujui_pada=timezone.now() - timedelta(days=2), aktif=False,
+            nama_penanda_tangan_kiri='Ketua Jurusan',
+            tanda_tangan_kiri=self.template.tanda_tangan_kiri.name,
         )
         session = self.client.session
         session['pengguna_id'] = self.laboran.pk
@@ -543,6 +545,33 @@ class SertifikatAslebTests(TestCase):
         self.assertIsNone(self.client.get(page).context['current_template'])
         self.assertEqual(issue_sertificates_for_period(self.period), 0)
         self.assertEqual(self.client.post(deactivate).status_code, 404)
+
+    def test_inactive_approved_template_can_be_reactivated(self):
+        older = TemplateSertifikatAsleb.objects.create(
+            nama='Template lama', dibuat_oleh=self.laboran,
+            disetujui_pada=timezone.now() - timedelta(days=2), aktif=False,
+            nama_penanda_tangan_kiri='Ketua Jurusan',
+            tanda_tangan_kiri=self.template.tanda_tangan_kiri.name,
+        )
+        original_approval = older.disetujui_pada
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_templates'),
+        )
+        activate = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_approve', args=[older.pk]),
+        )
+        self.assertContains(self.client.get(page), f'action="{reverse("pendaftaran_asleb:certificate_template_approve", args=[older.pk])}"')
+        self.assertEqual(self.client.get(activate).status_code, 405)
+        self.assertEqual(self.client.post(activate).status_code, 302)
+        older.refresh_from_db()
+        self.template.refresh_from_db()
+        self.assertTrue(older.aktif)
+        self.assertFalse(self.template.aktif)
+        self.assertEqual(older.disetujui_pada, original_approval)
+        self.assertEqual(self.client.get(page).context['current_template'], older)
 
     def test_invalid_html_keeps_editor_contents(self):
         session = self.client.session

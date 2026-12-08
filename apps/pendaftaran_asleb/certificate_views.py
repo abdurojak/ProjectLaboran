@@ -303,14 +303,15 @@ def certificate_template_approve(request, pk):
     _, chair_name, chair_signature = certificate_chair(template)
     if not chair_name or not chair_signature:
         messages.error(request, 'Nama dan tanda tangan kiri wajib diisi pada template baru.')
-    elif not template.ditinjau_pada:
+    elif not template.ditinjau_pada and not template.disetujui_pada:
         messages.error(request, 'Buka pratinjau PDF terlebih dahulu.')
-    elif not template.disetujui_pada:
+    elif not template.aktif or not template.disetujui_pada:
         TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False, aktif=True).exclude(pk=template.pk).update(aktif=False)
-        template.disetujui_pada = timezone.now()
+        if not template.disetujui_pada:
+            template.disetujui_pada = timezone.now()
         template.aktif = True
         template.save(update_fields=['disetujui_pada', 'aktif'])
-        messages.success(request, 'Template disetujui untuk sertifikat berikutnya. Sertifikat lama tidak berubah.')
+        messages.success(request, 'Template aktif untuk sertifikat berikutnya. Sertifikat lama tidak berubah.')
     return redirect('pendaftaran_asleb:certificate_templates')
 
 
@@ -326,7 +327,7 @@ def certificate_template_deactivate(request, pk):
         return HttpResponseForbidden('Hanya template yang sedang aktif yang dapat dibatalkan.')
     template.aktif = False
     template.save(update_fields=['aktif'])
-    messages.success(request, 'Template dinonaktifkan. Penerbitan sertifikat baru berhenti sampai draf revisi disetujui.')
+    messages.success(request, 'Template dinonaktifkan. Penerbitan sertifikat baru berhenti sampai template diaktifkan kembali atau draf lain disetujui.')
     return redirect('pendaftaran_asleb:certificate_templates')
 
 
