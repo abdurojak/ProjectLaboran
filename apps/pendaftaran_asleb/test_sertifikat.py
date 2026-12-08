@@ -474,6 +474,33 @@ class SertifikatAslebTests(TestCase):
         self.assertEqual(self.template.markup_html, DEFAULT_HTML)
         self.assertIsNone(self.template.ditinjau_pada)
 
+    def test_inline_code_editor_updates_only_draft_and_requires_new_preview(self):
+        self.template.disetujui_pada = None
+        self.template.ditinjau_pada = timezone.now()
+        self.template.save(update_fields=['disetujui_pada', 'ditinjau_pada'])
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_templates'),
+        )
+        url = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_code_update', args=[self.template.pk]),
+        )
+        self.assertContains(self.client.get(page), f'action="{reverse("pendaftaran_asleb:certificate_template_code_update", args=[self.template.pk])}"')
+        updated_html = DEFAULT_HTML.replace('class="certificate"', 'class="certificate updated"')
+        response = self.client.post(url, {'kode_template': combine_certificate_code(updated_html, DEFAULT_CSS)})
+        self.assertEqual(response.status_code, 302)
+        self.template.refresh_from_db()
+        self.assertEqual(self.template.markup_html, updated_html)
+        self.assertIsNone(self.template.ditinjau_pada)
+        self.assertEqual(self.template.nama, 'Template Test')
+
+        self.template.disetujui_pada = timezone.now()
+        self.template.save(update_fields=['disetujui_pada'])
+        self.assertEqual(self.client.post(url, {'kode_template': combine_certificate_code(DEFAULT_HTML, DEFAULT_CSS)}).status_code, 404)
+        self.assertNotContains(self.client.get(page), f'action="{reverse("pendaftaran_asleb:certificate_template_code_update", args=[self.template.pk])}"')
+
     def test_invalid_html_keeps_editor_contents(self):
         session = self.client.session
         session['pengguna_id'] = self.laboran.pk

@@ -33,7 +33,7 @@ from .replacement_views import (
 )
 from .certificate_views import (
     certificate_issue_completed, certificate_template_approve,
-    certificate_template_create, certificate_template_delete, certificate_template_preview, certificate_template_update, certificate_templates,
+    certificate_template_code_update, certificate_template_create, certificate_template_delete, certificate_template_preview, certificate_template_update, certificate_templates,
     certificate_period_number_update,
     certificate_head_update,
     certificate_chair_update,
@@ -48,6 +48,7 @@ urlpatterns = [
     path('sertifikat/periode/<int:pk>/nomor/', certificate_period_number_update, name='certificate_period_number_update'),
     path('sertifikat/template/tambah/', certificate_template_create, name='certificate_template_create'),
     path('sertifikat/template/<int:pk>/ubah/', certificate_template_update, name='certificate_template_update'),
+    path('sertifikat/template/<int:pk>/ubah-kode/', certificate_template_code_update, name='certificate_template_code_update'),
     path('sertifikat/template/<int:pk>/hapus/', certificate_template_delete, name='certificate_template_delete'),
     path('sertifikat/template/<int:pk>/pratinjau/', certificate_template_preview, name='certificate_template_preview'),
     path('sertifikat/template/<int:pk>/setujui/', certificate_template_approve, name='certificate_template_approve'),

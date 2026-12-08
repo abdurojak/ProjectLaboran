@@ -59,6 +59,11 @@ def _certificate_templates_page(request, form=None, draft_override=None):
     signature_only = is_admin(request.current_pengguna)
     labs = (RuanganLab.objects.all() if signature_only else
             RuanganLab.objects.filter(laboran_akun=request.current_pengguna, aktif=True).distinct())
+    templates = list(TemplateSertifikatAsleb.objects.all())
+    from .certificate_markup import combine_certificate_code
+    for template in templates:
+        if not template.disetujui_pada:
+            template.editor_code = combine_certificate_code(template.markup_html, template.stylesheet_css)
     return render(request, 'pendaftaran_asleb/certificate_templates.html', {
         'signature_only': signature_only,
         'form': form,
@@ -69,7 +74,7 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         'chair_complete': bool(chair and chair.nama and chair.tanda_tangan),
         'editing_draft': draft,
         'labs': labs,
-        'templates': TemplateSertifikatAsleb.objects.all(),
+        'templates': templates,
         'current_template': current,
         'selected_period': selected_period,
         'tahun_akademik': tahun_akademik,
@@ -171,6 +176,30 @@ def certificate_template_update(request, pk):
         messages.error(request, '; '.join(f'{field}: {", ".join(errors)}' for field, errors in form.errors.items()))
         return _certificate_templates_page(request, form=form, draft_override=draft)
     return redirect(f'{reverse("pendaftaran_asleb:certificate_templates")}?edit={draft.pk}')
+
+
+@require_POST
+def certificate_template_code_update(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat mengubah template sertifikat.')
+    draft = get_object_or_404(TemplateSertifikatAsleb, pk=pk, disetujui_pada__isnull=True)
+    from .certificate_markup import split_certificate_code, validate_certificate_markup
+    try:
+        html, css = split_certificate_code(request.POST.get('kode_template', ''))
+        if len(html) > 30000 or len(css) > 20000:
+            raise ValueError('Template terlalu panjang.')
+        validate_certificate_markup(html, css)
+        if '{{background_sertifikat}}' in html and not draft.latar:
+            raise ValueError('Unggah gambar latar di editor template sebelum memakai placeholder background_sertifikat.')
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        draft.markup_html = html
+        draft.stylesheet_css = css
+        draft.ditinjau_pada = None
+        draft.save(update_fields=['markup_html', 'stylesheet_css', 'ditinjau_pada'])
+        messages.success(request, 'Kode draf diperbarui. Tinjau ulang PDF sebelum menyetujuinya.')
+    return redirect('pendaftaran_asleb:certificate_templates')
 
 
 @require_POST
