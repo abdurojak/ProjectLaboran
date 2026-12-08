@@ -88,7 +88,8 @@ def _certificate_templates_page(request, form=None, draft_override=None):
             matkul__laboratorium__isnull=False,
         ).select_related('periode', 'matkul__laboratorium').order_by('-periode__tahun', '-periode__semester', 'nama')[:100],
         'completed_periods': PeriodeAsleb.objects.filter(selesai__lt=timezone.localdate()).order_by('-tahun', '-semester')[:20],
-        'issued': SertifikatAsleb.objects.select_related('periode').order_by('-dibuat_pada')[:50],
+        'issued': (SertifikatAsleb.objects.all() if signature_only else
+                   SertifikatAsleb.objects.filter(laboratorium__laboran_akun=request.current_pengguna)).select_related('periode').distinct().order_by('-dibuat_pada')[:50],
     })
 
 
@@ -345,4 +346,20 @@ def certificate_issue_completed(request, pk):
             messages.error(request, f'Penerbitan gagal: {exc}')
         else:
             messages.success(request, f'{count} sertifikat baru diterbitkan. Sertifikat yang sudah ada tetap digunakan.')
+    return redirect('pendaftaran_asleb:certificate_templates')
+
+
+@require_POST
+def certificate_email_retry(request, pk):
+    if not _signature_manager(request):
+        return HttpResponseForbidden('Hanya laboran atau admin yang dapat mengirim sertifikat.')
+    certificates = SertifikatAsleb.objects.all()
+    if not is_admin(request.current_pengguna):
+        certificates = certificates.filter(laboratorium__laboran_akun=request.current_pengguna)
+    certificate = get_object_or_404(certificates, pk=pk)
+    from .sertifikat import _email_sertifikat
+    if _email_sertifikat(certificate.pk, manual=True):
+        messages.success(request, 'Email sertifikat sudah terkirim. Pengiriman yang sudah berhasil tidak diulang.')
+    else:
+        messages.error(request, 'Email belum berhasil dikirim. Periksa status pengiriman di arsip sertifikat.')
     return redirect('pendaftaran_asleb:certificate_templates')

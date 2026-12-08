@@ -24,6 +24,49 @@ from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, 
 
 
 class SertifikatAslebTests(TestCase):
+    def test_email_retry_limit_and_manual_permission(self):
+        from unittest.mock import patch
+        from .sertifikat import _email_sertifikat
+        user = self._user('0642201498', 'Limit')
+        cert = SertifikatAsleb.objects.create(nim=user.nim_nik, nama='Limit', periode=self.period,
+            template=self.template, laboratorium=self.lab, nomor_urut=1, nomor='LIMIT-1', mata_kuliah='Test', email_attempts=5)
+        cert.berkas.save('limit.pdf', ContentFile(b'%PDF-test'))
+        with patch('apps.pendaftaran_asleb.sertifikat.send_branded_email', return_value=1) as send:
+            self.assertFalse(_email_sertifikat(cert.pk))
+            send.assert_not_called()
+        from django.test import RequestFactory
+        from .certificate_views import certificate_email_retry
+        request = RequestFactory().post('/')
+        request.current_pengguna = user
+        self.assertEqual(certificate_email_retry(request, cert.pk).status_code, 403)
+        self.laboran.role = 'laboran'
+        other_lab = RuanganLab.objects.create(kode='OTHER', nama='Other')
+        cert.laboratorium = other_lab
+        cert.save(update_fields=['laboratorium'])
+        request.current_pengguna = self.laboran
+        from django.http import Http404
+        with self.assertRaises(Http404):
+            certificate_email_retry(request, cert.pk)
+
+    def test_failed_email_is_scheduled_and_manual_retry_succeeds(self):
+        from unittest.mock import patch
+        from .sertifikat import _email_sertifikat
+        user = self._user('0642201499', 'Retry')
+        cert = SertifikatAsleb.objects.create(nim=user.nim_nik, nama='Retry', periode=self.period,
+            template=self.template, laboratorium=self.lab, nomor_urut=1, nomor='RETRY-1', mata_kuliah='Test')
+        cert.berkas.save('retry.pdf', ContentFile(b'%PDF-test'))
+        with patch('apps.pendaftaran_asleb.sertifikat.send_branded_email', return_value=0) as send:
+            self.assertFalse(_email_sertifikat(cert.pk))
+            self.assertFalse(_email_sertifikat(cert.pk))
+            self.assertEqual(send.call_count, 1)
+        cert.refresh_from_db()
+        self.assertEqual(cert.email_attempts, 1)
+        self.assertIsNotNone(cert.email_next_attempt)
+        with patch('apps.pendaftaran_asleb.sertifikat.send_branded_email', return_value=1) as send:
+            self.assertTrue(_email_sertifikat(cert.pk, manual=True))
+            self.assertTrue(_email_sertifikat(cert.pk, manual=True))
+            self.assertEqual(send.call_count, 1)
+
     def setUp(self):
         self.media = TemporaryDirectory()
         self.addCleanup(self.media.cleanup)

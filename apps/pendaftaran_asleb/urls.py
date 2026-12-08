@@ -32,6 +32,7 @@ from .replacement_views import (
     ReplacementListView, VerifyOfferView,
 )
 from .certificate_views import (
+    certificate_email_retry,
     certificate_issue_completed, certificate_template_approve, certificate_template_deactivate,
     certificate_template_code_update, certificate_template_create, certificate_template_delete, certificate_template_preview, certificate_template_update, certificate_templates,
     certificate_period_number_update,
@@ -43,6 +44,7 @@ app_name = 'pendaftaran_asleb'
 
 urlpatterns = [
     path('sertifikat/', certificate_templates, name='certificate_templates'),
+    path('sertifikat/<int:pk>/kirim-ulang/', certificate_email_retry, name='certificate_email_retry'),
     path('sertifikat/ketua-jurusan/', certificate_chair_update, name='certificate_chair_update'),
     path('sertifikat/lab/<int:pk>/kepala/', certificate_head_update, name='certificate_head_update'),
     path('sertifikat/periode/<int:pk>/nomor/', certificate_period_number_update, name='certificate_period_number_update'),

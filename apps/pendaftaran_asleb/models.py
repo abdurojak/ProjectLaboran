@@ -440,6 +440,10 @@ class SertifikatAsleb(models.Model):
     berkas = models.FileField(upload_to='sertifikat_asleb/terbit/')
     pratinjau = models.ImageField(upload_to='sertifikat_asleb/pratinjau/', blank=True)
     dikirim_pada = models.DateTimeField(null=True, blank=True)
+    email_attempts = models.PositiveIntegerField(default=0)
+    email_last_attempt = models.DateTimeField(null=True, blank=True)
+    email_next_attempt = models.DateTimeField(null=True, blank=True)
+    email_error = models.CharField(max_length=250, blank=True)
     dibuat_pada = models.DateTimeField(auto_now_add=True)
 
     class Meta:

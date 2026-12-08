@@ -79,11 +79,31 @@
         <p class="mt-1 text-sm text-slate-600">Sertifikat diterbitkan otomatis ketika periode berakhir. Gunakan tombol ini untuk menerbitkan periode lama setelah template disetujui atau mengulang email yang belum berhasil.</p>
         <div class="mt-4 flex flex-wrap gap-2">{% for period in completed_periods %}<form method="post" action="{% url 'pendaftaran_asleb:certificate_issue_completed' period.pk %}">{% csrf_token %}<button class="btn-secondary" type="submit">{{ period.nama }}</button></form>{% empty %}<p class="text-sm text-slate-600">Belum ada periode selesai.</p>{% endfor %}</div>
     </section>
+    {% endif %}
     <section class="surface-card p-5 md:p-7">
         <h2 class="text-lg font-bold text-slate-900">Arsip sertifikat</h2>
-        <div class="mt-4 divide-y divide-slate-200">{% for certificate in issued %}<div class="flex flex-wrap items-center justify-between gap-3 py-3"><div class="min-w-0"><p class="font-semibold text-slate-900">{{ certificate.nama }} · {{ certificate.nim }}</p><p class="break-words text-sm text-slate-600">{{ certificate.nomor }} · {{ certificate.periode.nama }} · {{ certificate.mata_kuliah }} · {% if certificate.dikirim_pada %}Email terkirim{% else %}Email belum terkirim{% endif %}</p></div><a class="btn-secondary" href="{{ certificate.berkas.url }}" target="_blank" rel="noopener"><i data-lucide="file-down" class="h-4 w-4"></i>PDF</a></div>{% empty %}<p class="text-sm text-slate-600">Belum ada sertifikat terbit.</p>{% endfor %}</div>
+        <div class="mt-4 divide-y divide-slate-200">
+        {% for certificate in issued %}
+            <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div class="min-w-0">
+                    <p class="font-semibold text-slate-900">{{ certificate.nama }} · {{ certificate.nim }}</p>
+                    <p class="break-words text-sm text-slate-600">{{ certificate.nomor }} · {{ certificate.periode.nama }} · {{ certificate.mata_kuliah }}</p>
+                    {% if certificate.dikirim_pada %}
+                        <p class="text-sm text-emerald-700">Email terkirim {{ certificate.dikirim_pada|date:"d M Y H:i" }}</p>
+                    {% else %}
+                        <p class="text-sm text-amber-700">Email belum terkirim · {{ certificate.email_attempts }} percobaan</p>
+                        {% if certificate.email_error %}<p class="text-sm text-rose-700">{{ certificate.email_error }}</p>{% endif %}
+                        {% if certificate.email_next_attempt %}<p class="text-sm text-slate-600">Percobaan berikutnya {{ certificate.email_next_attempt|date:"d M Y H:i" }}</p>{% elif certificate.email_attempts >= 5 %}<p class="text-sm text-rose-700">Retry otomatis dihentikan. Periksa kendala lalu coba kirim manual.</p>{% endif %}
+                    {% endif %}
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <a class="btn-secondary" href="{{ certificate.berkas.url }}" target="_blank" rel="noopener"><i data-lucide="file-down" class="h-4 w-4"></i>PDF</a>
+                    {% if not certificate.dikirim_pada %}<form method="post" action="{% url 'pendaftaran_asleb:certificate_email_retry' certificate.pk %}">{% csrf_token %}<button class="btn-secondary" type="submit"><i data-lucide="send" class="h-4 w-4"></i>Coba kirim email</button></form>{% endif %}
+                </div>
+            </div>
+        {% empty %}<p class="text-sm text-slate-600">Belum ada sertifikat terbit.</p>{% endfor %}
+        </div>
     </section>
-    {% endif %}
 </section>
 {% verbatim %}<script>
 function initCertificateEditor() {

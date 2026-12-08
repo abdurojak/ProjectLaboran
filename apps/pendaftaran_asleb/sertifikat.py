@@ -1,8 +1,11 @@
 from io import BytesIO
+from datetime import timedelta
+import logging
 
 import pypdfium2
 
 from django.core.files.base import ContentFile
+from django.core.mail import get_connection
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -276,26 +279,51 @@ def render_sertifikat(template, *, nama, nim, periode, mata_kuliah, laboratorium
     return output.getvalue()
 
 
-def _email_sertifikat(sertifikat_id):
-    sertifikat = SertifikatAsleb.objects.select_related('periode').get(pk=sertifikat_id)
+@transaction.atomic
+def _email_sertifikat(sertifikat_id, *, manual=False):
+    # Serialize worker, manual action, and issuance callbacks for this certificate.
+    sertifikat = SertifikatAsleb.objects.select_for_update().select_related('periode').get(pk=sertifikat_id)
     if sertifikat.dikirim_pada:
-        return
-    pengguna = Pengguna.objects.filter(nim_nik=sertifikat.nim).first()
-    if not pengguna or not pengguna.email:
-        return
-    with sertifikat.berkas.open('rb') as document:
-        content = document.read()
-    sent = send_branded_email(
-        subject=f'Sertifikat Asisten Laboratorium {sertifikat.periode.nama}',
-        recipients=[pengguna.email],
-        text_body=f'Halo {sertifikat.nama}, sertifikat Asisten Laboratorium Anda terlampir dan tersedia pada pengalaman di profil LabHub.',
-        title='Sertifikat Asisten Laboratorium',
-        intro=f'Masa tugas {sertifikat.periode.nama} telah selesai. Sertifikat Anda terlampir.',
-        attachments=[(f'sertifikat-aslab-{sertifikat.nim}.pdf', content, 'application/pdf')],
-        fail_silently=True,
-    )
+        return True
+    now = timezone.now()
+    if not manual and (sertifikat.email_attempts >= 5 or (
+        sertifikat.email_next_attempt and sertifikat.email_next_attempt > now
+    )):
+        return False
+    sertifikat.email_attempts += 1
+    sertifikat.email_last_attempt = now
+    sent = False
+    try:
+        pengguna = Pengguna.objects.filter(nim_nik=sertifikat.nim).first()
+        if not pengguna or not pengguna.email:
+            raise ValueError('Email pengguna belum tersedia.')
+        with sertifikat.berkas.open('rb') as document:
+            content = document.read()
+        sent = send_branded_email(
+            subject=f'Sertifikat Asisten Laboratorium {sertifikat.periode.nama}',
+            recipients=[pengguna.email],
+            text_body=f'Halo {sertifikat.nama}, sertifikat Asisten Laboratorium Anda terlampir dan tersedia pada pengalaman di profil LabHub.',
+            title='Sertifikat Asisten Laboratorium',
+            intro=f'Masa tugas {sertifikat.periode.nama} telah selesai. Sertifikat Anda terlampir.',
+            attachments=[(f'sertifikat-aslab-{sertifikat.nim}.pdf', content, 'application/pdf')],
+            fail_silently=False,
+            connection=get_connection(timeout=30),
+        )
+        sertifikat.email_error = '' if sent else 'Layanan email belum berhasil mengirim. Periksa konfigurasi server.'
+    except Exception as exc:
+        # Never expose SMTP credentials or raw provider responses in the UI.
+        logging.getLogger(__name__).warning('Certificate email %s failed (%s)', sertifikat.pk, type(exc).__name__)
+        sertifikat.email_error = 'Pengiriman gagal. Periksa alamat email, berkas, dan layanan email server.'
     if sent:
-        SertifikatAsleb.objects.filter(pk=sertifikat.pk, dikirim_pada__isnull=True).update(dikirim_pada=timezone.now())
+        sertifikat.dikirim_pada = timezone.now()
+        sertifikat.email_next_attempt = None
+    else:
+        sertifikat.email_next_attempt = (
+            now + timedelta(minutes=15 * 2 ** min(sertifikat.email_attempts - 1, 6))
+            if sertifikat.email_attempts < 5 else None
+        )
+    sertifikat.save(update_fields=['dikirim_pada', 'email_attempts', 'email_last_attempt', 'email_next_attempt', 'email_error'])
+    return bool(sent)
 
 
 @transaction.atomic

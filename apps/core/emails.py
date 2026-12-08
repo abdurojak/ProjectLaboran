@@ -18,6 +18,7 @@ def send_branded_email(
     highlight=None,
     note=None,
     attachments=None,
+    connection=None,
     fail_silently=False,
 ):
     recipients = [email for email in recipients if email]
@@ -42,6 +43,7 @@ def send_branded_email(
         body=text_body,
         from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
         to=recipients,
+        connection=connection,
     )
     email.attach_alternative(html_body, 'text/html')
     for filename, content, mimetype in attachments or []:
