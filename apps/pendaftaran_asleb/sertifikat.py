@@ -301,7 +301,7 @@ def _email_sertifikat(sertifikat_id):
 @transaction.atomic
 def issue_sertificates_for_period(period, nims=None):
     period = type(period).objects.select_for_update().get(pk=period.pk)
-    template = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
+    template = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False, aktif=True).order_by('-disetujui_pada', '-pk').first()
     if not template:
         return 0
     _, chair_name, chair_signature = certificate_chair(template)

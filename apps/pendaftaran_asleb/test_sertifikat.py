@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from io import BytesIO
 from tempfile import TemporaryDirectory
 
@@ -500,6 +500,49 @@ class SertifikatAslebTests(TestCase):
         self.template.save(update_fields=['disetujui_pada'])
         self.assertEqual(self.client.post(url, {'kode_template': combine_certificate_code(DEFAULT_HTML, DEFAULT_CSS)}).status_code, 404)
         self.assertNotContains(self.client.get(page), f'action="{reverse("pendaftaran_asleb:certificate_template_code_update", args=[self.template.pk])}"')
+
+    def test_active_template_edit_link_opens_prefilled_revision_without_approval_button(self):
+        self.template.ditinjau_pada = timezone.now()
+        self.template.save(update_fields=['ditinjau_pada'])
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_templates'),
+        )
+        response = self.client.get(page)
+        self.assertContains(response, f'?copy={self.template.pk}#certificate-editor-section')
+        self.assertNotContains(response, f'action="{reverse("pendaftaran_asleb:certificate_template_approve", args=[self.template.pk])}"')
+        response = self.client.get(page, {'copy': str(self.template.pk)})
+        self.assertContains(response, f'Revisi template: {self.template.nama}')
+        self.assertIn('class="certificate"', response.context['form']['kode_template'].value())
+        self.assertContains(response, 'Simpan draf template')
+
+    def test_deactivate_active_template_does_not_reactivate_previous_approval(self):
+        older = TemplateSertifikatAsleb.objects.create(
+            nama='Template lama', dibuat_oleh=self.laboran,
+            disetujui_pada=timezone.now() - timedelta(days=2), aktif=False,
+        )
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        page = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_templates'),
+        )
+        deactivate = PenggunaLoginRequiredMiddleware.internal_path(
+            reverse('pendaftaran_asleb:certificate_template_deactivate', args=[self.template.pk]),
+        )
+        self.assertContains(self.client.get(page), f'action="{reverse("pendaftaran_asleb:certificate_template_deactivate", args=[self.template.pk])}"')
+        self.assertEqual(self.client.get(deactivate).status_code, 405)
+        self.assertEqual(self.client.post(deactivate).status_code, 302)
+        self.template.refresh_from_db()
+        older.refresh_from_db()
+        self.assertFalse(self.template.aktif)
+        self.assertFalse(older.aktif)
+        self.assertIsNotNone(self.template.disetujui_pada)
+        self.assertIsNone(self.client.get(page).context['current_template'])
+        self.assertEqual(issue_sertificates_for_period(self.period), 0)
+        self.assertEqual(self.client.post(deactivate).status_code, 404)
 
     def test_invalid_html_keeps_editor_contents(self):
         session = self.client.session

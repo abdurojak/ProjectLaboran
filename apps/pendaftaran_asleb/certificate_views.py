@@ -34,7 +34,7 @@ def certificate_templates(request):
 def _certificate_templates_page(request, form=None, draft_override=None):
     if not _signature_manager(request):
         return HttpResponseForbidden('Hanya laboran atau admin yang dapat mengelola tanda tangan sertifikat.')
-    current = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False).order_by('-disetujui_pada', '-pk').first()
+    current = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False, aktif=True).order_by('-disetujui_pada', '-pk').first()
     selected_period = (PeriodeAsleb.objects.filter(pk=request.GET.get('period')).first()
                        if request.GET.get('period', '').isdigit() else None) or PeriodeAsleb.get_for_date()
     tahun_akademik, semester_akademik = academic_period_labels(selected_period)
@@ -73,6 +73,7 @@ def _certificate_templates_page(request, form=None, draft_override=None):
         'chair_name': certificate_chair(current)[1] if current else '',
         'chair_complete': bool(chair and chair.nama and chair.tanda_tangan),
         'editing_draft': draft,
+        'copying_template': copied,
         'labs': labs,
         'templates': templates,
         'current_template': current,
@@ -294,6 +295,7 @@ def certificate_template_preview(request, pk):
 
 
 @require_POST
+@transaction.atomic
 def certificate_template_approve(request, pk):
     if not _laboran(request):
         return HttpResponseForbidden('Hanya laboran yang dapat menyetujui template.')
@@ -304,9 +306,27 @@ def certificate_template_approve(request, pk):
     elif not template.ditinjau_pada:
         messages.error(request, 'Buka pratinjau PDF terlebih dahulu.')
     elif not template.disetujui_pada:
+        TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False, aktif=True).exclude(pk=template.pk).update(aktif=False)
         template.disetujui_pada = timezone.now()
-        template.save(update_fields=['disetujui_pada'])
+        template.aktif = True
+        template.save(update_fields=['disetujui_pada', 'aktif'])
         messages.success(request, 'Template disetujui untuk sertifikat berikutnya. Sertifikat lama tidak berubah.')
+    return redirect('pendaftaran_asleb:certificate_templates')
+
+
+@require_POST
+@transaction.atomic
+def certificate_template_deactivate(request, pk):
+    if not _laboran(request):
+        return HttpResponseForbidden('Hanya laboran yang dapat membatalkan template aktif.')
+    template = get_object_or_404(TemplateSertifikatAsleb.objects.select_for_update(), pk=pk,
+                                 disetujui_pada__isnull=False, aktif=True)
+    latest = TemplateSertifikatAsleb.objects.filter(disetujui_pada__isnull=False, aktif=True).order_by('-disetujui_pada', '-pk').first()
+    if latest.pk != template.pk:
+        return HttpResponseForbidden('Hanya template yang sedang aktif yang dapat dibatalkan.')
+    template.aktif = False
+    template.save(update_fields=['aktif'])
+    messages.success(request, 'Template dinonaktifkan. Penerbitan sertifikat baru berhenti sampai draf revisi disetujui.')
     return redirect('pendaftaran_asleb:certificate_templates')
 
 

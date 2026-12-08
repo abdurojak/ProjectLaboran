@@ -417,6 +417,7 @@ class TemplateSertifikatAsleb(models.Model):
     tanda_tangan = models.ImageField(upload_to='sertifikat_asleb/tanda_tangan/', blank=True)
     ditinjau_pada = models.DateTimeField(null=True, blank=True)
     disetujui_pada = models.DateTimeField(null=True, blank=True)
+    aktif = models.BooleanField(default=True)
     dibuat_oleh = models.ForeignKey('pengguna.Pengguna', on_delete=models.PROTECT)
     dibuat_pada = models.DateTimeField(auto_now_add=True)
 
