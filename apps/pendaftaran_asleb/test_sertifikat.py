@@ -236,7 +236,7 @@ class SertifikatAslebTests(TestCase):
     def test_academic_year_and_semester_follow_six_month_period(self):
         self.assertEqual(academic_period_labels(self.period), ('2024/2025', 'Genap'))
         second_half = PeriodeAsleb.get_for_date(date(2026, 9, 1))
-        self.assertEqual(academic_period_labels(second_half), ('2026/2027', 'Ganjil'))
+        self.assertEqual(academic_period_labels(second_half), ('2026/2027', 'Gasal'))
         self.template.markup_html = DEFAULT_HTML + '<p>{{tahun_akademik}} - {{semester_akademik}} - {{semester}}</p>'
         self.template.stylesheet_css = DEFAULT_CSS
         pdf = render_sertifikat(

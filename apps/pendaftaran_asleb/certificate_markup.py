@@ -59,7 +59,7 @@ def combine_certificate_code(markup, stylesheet):
 def academic_period_labels(period):
     if period.semester == 1:
         return f'{period.tahun - 1}/{period.tahun}', 'Genap'
-    return f'{period.tahun}/{period.tahun + 1}', 'Ganjil'
+    return f'{period.tahun}/{period.tahun + 1}', 'Gasal'
 
 
 def split_certificate_code(code):
