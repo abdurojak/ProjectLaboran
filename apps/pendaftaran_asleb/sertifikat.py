@@ -302,9 +302,17 @@ def _email_sertifikat(sertifikat_id, *, manual=False):
         sent = send_branded_email(
             subject=f'Sertifikat Asisten Laboratorium {sertifikat.periode.nama}',
             recipients=[pengguna.email],
-            text_body=f'Halo {sertifikat.nama}, sertifikat Asisten Laboratorium Anda terlampir dan tersedia pada pengalaman di profil LabHub.',
+            text_body=(
+                f'Halo {sertifikat.nama}, selamat telah menyelesaikan masa tugas sebagai Asisten Laboratorium '
+                f'pada periode {sertifikat.periode.nama}. Terima kasih atas waktu, kontribusi, dan dedikasi Anda '
+                'dalam mendampingi kegiatan praktikum. Sertifikat Anda terlampir dan tersedia pada bagian '
+                'Pengalaman di profil LabHub.'
+            ),
             title='Sertifikat Asisten Laboratorium',
-            intro=f'Masa tugas {sertifikat.periode.nama} telah selesai. Sertifikat Anda terlampir.',
+            greeting=f'Halo {sertifikat.nama},',
+            intro=(f'Selamat menyelesaikan masa tugas {sertifikat.periode.nama}. '
+                   'Terima kasih atas kontribusi dan dedikasi Anda sebagai Asisten Laboratorium.'),
+            note='Sertifikat terlampir dan juga tersedia di bagian Pengalaman pada profil LabHub.',
             attachments=[(f'sertifikat-aslab-{sertifikat.nim}.pdf', content, 'application/pdf')],
             fail_silently=False,
             connection=get_connection(timeout=30),

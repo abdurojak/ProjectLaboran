@@ -181,6 +181,22 @@
         {% endfor %}
         {% if asleb_list %}<div data-search-empty hidden class="surface-card px-4 py-10 text-center text-sm text-slate-500">Tidak ada aslab yang cocok.</div>{% endif %}
     </div>
+    <section class="border-t border-slate-200 pt-6">
+        <h3 class="text-lg font-bold text-slate-900">Arsip asleb per periode</h3>
+        <p class="mt-1 text-sm text-slate-500">Riwayat asleb yang masa tugasnya telah selesai tetap tersimpan.</p>
+        <div class="mt-4 space-y-3">
+            {% for group in archive_groups %}
+            <details class="surface-card min-w-0 overflow-hidden">
+                <summary class="flex cursor-pointer items-center justify-between gap-3 p-4 font-semibold text-slate-900"><span>{{ group.period.nama }} · {{ group.period.mulai|date:"d M Y" }}–{{ group.period.selesai|date:"d M Y" }}</span><span class="shrink-0 text-sm text-slate-500">{{ group.members|length }} asleb</span></summary>
+                <div class="divide-y divide-slate-200 border-t border-slate-200 px-4">
+                    {% for member in group.members %}
+                    <div class="grid gap-1 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"><div><p class="font-semibold text-slate-900">{{ member.nama }}</p><p class="text-slate-500">{{ member.nim }}</p></div><p class="break-words text-slate-600">{{ member.courses|join:", " }}</p></div>
+                    {% endfor %}
+                </div>
+            </details>
+            {% empty %}<p class="py-3 text-sm text-slate-500">Belum ada arsip periode yang selesai.</p>{% endfor %}
+        </div>
+    </section>
 </section>
 {% endblock %}
 

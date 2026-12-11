@@ -119,6 +119,8 @@ class PendaftaranAslebViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Pendaftaran Aslab')
+        self.assertContains(response, 'Akhiri masa tugas sekarang')
+        self.assertContains(response, 'Selesai:')
         self.assertContains(response, 'Rizki Pratama')
         self.assertContains(response, 'Status: Ditutup')
         self.assertContains(response, 'Aktifkan Jadwal Pendaftaran')
@@ -1213,6 +1215,9 @@ class PendaftaranAslebViewTests(TestCase):
         self.assertIsNotNone(period.diakhiri_pada)
         self.assertEqual(akun_asleb.role, 'mahasiswa')
         self.assertEqual(asleb.status, 'nonaktif')
+        archive = self.client.get(reverse('asleb:asleb_list'))
+        self.assertContains(archive, period.nama)
+        self.assertContains(archive, akun_asleb.nama_pengguna)
         self.assertTrue(JadwalPraktikum.objects.filter(pk=jadwal_diajukan.pk).exists())
         self.assertTrue(JadwalPraktikum.objects.filter(pk=jadwal_diterima.pk).exists())
 

@@ -32,7 +32,7 @@ from apps.jadwal.models import JadwalPraktikum
 from apps.kalender.realtime import send_attendance_update, send_data_refresh, send_honor_update
 from apps.pengguna.models import Pengguna
 from apps.pendaftaran_asleb.forms import PengaturanBiayaTransferForm
-from apps.pendaftaran_asleb.models import AslabAssignment, PendaftaranAsleb, PengaturanBiayaTransfer
+from apps.pendaftaran_asleb.models import AslabAssignment, PendaftaranAsleb, PengaturanBiayaTransfer, PeriodeAsleb, RiwayatAsleb
 from apps.pendaftaran_asleb.replacement_services import (
     end_single_active_assignment_for_replacement,
     payment_eligible_honors,
@@ -181,6 +181,31 @@ class AslebListView(LabOperationsRequiredMixin, ListView):
         context['status_choices'] = Asleb.STATUS_CHOICES
         pengguna = getattr(self.request, 'current_pengguna', None)
         context['can_end_asleb'] = can_manage_lab_operations(pengguna)
+        completed_periods = PeriodeAsleb.objects.filter(
+            Q(diakhiri_pada__isnull=False) | Q(selesai__lt=timezone.localdate()),
+        ).prefetch_related(
+            Prefetch(
+                'riwayat_asleb',
+                queryset=RiwayatAsleb.objects.select_related('matkul__laboratorium').order_by('nama', 'nim', 'matkul__nama'),
+            ),
+            Prefetch('asleb_aktif', queryset=Asleb.objects.filter(status='nonaktif'), to_attr='archived_asleb_rows'),
+        )
+        archive_groups = []
+        for period in completed_periods:
+            members = {}
+            for record in period.riwayat_asleb.all():
+                member = members.setdefault(record.nim, {
+                    'nim': record.nim, 'nama': record.nama, 'courses': [],
+                })
+                member['courses'].append(record.matkul.nama)
+            for asleb in period.archived_asleb_rows:
+                members.setdefault(asleb.nim, {
+                    'nim': asleb.nim, 'nama': asleb.nama,
+                    'courses': [asleb.matkul] if asleb.matkul else [],
+                })
+            if members:
+                archive_groups.append({'period': period, 'members': list(members.values())})
+        context['archive_groups'] = archive_groups
         return context
 
 

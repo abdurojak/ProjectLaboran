@@ -400,7 +400,7 @@ class MasaTugasAslebForm(forms.ModelForm):
 
 class AkhiriPeriodeAslebForm(forms.Form):
     password = forms.CharField(
-        label='Verifikasi Password Super Admin',
+        label='Verifikasi password laboran',
         widget=forms.PasswordInput(attrs={
             'placeholder': 'Masukkan password akun Anda',
             'autocomplete': 'current-password',

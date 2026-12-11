@@ -286,7 +286,8 @@
         <div class="registration-admin-control-card surface-card p-6">
             <div class="mb-5 rounded-2xl border border-cyan-200 bg-cyan-50 p-4 text-cyan-950">
                 <div class="font-black">Periode {{ periode_aktif.nama }}</div>
-                <div class="mt-1 text-sm">Masa tugas: {{ periode_aktif.mulai|date:"d M Y" }} - {{ periode_aktif.selesai|date:"d M Y" }}</div>
+                <div class="mt-2 grid gap-2 text-sm sm:grid-cols-2"><span>Mulai: <strong>{{ periode_aktif.mulai|date:"d M Y" }}</strong></span><span>Selesai: <strong>{{ periode_aktif.selesai|date:"d M Y" }}</strong></span></div>
+                <div class="mt-2 text-sm font-semibold">{% if periode_aktif.diakhiri_pada %}Masa tugas diakhiri pada {{ periode_aktif.diakhiri_pada|date:"d M Y" }}.{% elif masa_tugas_bisa_diakhiri %}{{ masa_tugas_hari_tersisa }} hari menuju tanggal selesai.{% else %}Masa tugas telah selesai.{% endif %}</div>
             </div>
             <label for="public-registration-url">Link Pendaftaran</label>
             <input id="public-registration-url" class="registration-admin-copy-input" type="text" value="{{ public_registration_url }}" readonly>
@@ -297,6 +298,17 @@
                     <span>{% if pendaftaran_dibuka %}Tutup Sekarang{% elif pendaftaran_dijadwalkan %}Batalkan Jadwal {{ periode_aktif.pendaftaran_mulai|date:"d M" }}–{{ periode_aktif.pendaftaran_selesai|date:"d M Y" }}{% else %}Aktifkan Jadwal Pendaftaran{% endif %}</span>
                 </button>
             </form>
+            {% if masa_tugas_bisa_diakhiri %}
+            <details class="group mt-5 border-t border-rose-200 pt-4">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-rose-700"><span class="inline-flex items-center gap-2"><i data-lucide="calendar-x-2" class="h-4 w-4"></i>Akhiri masa tugas sekarang</span><i data-lucide="chevron-down" class="h-4 w-4 transition group-open:rotate-180"></i></summary>
+                <form method="post" action="{% url 'pendaftaran_asleb:periode_end' periode_aktif.pk %}" class="mt-4 space-y-4" data-confirm-message="Akhiri masa tugas {{ periode_aktif.nama }}? Seluruh Asisten Lab aktif pada periode ini akan kembali menjadi Mahasiswa dan sertifikat akan diterbitkan.">{% csrf_token %}
+                    <p class="text-sm leading-6 text-slate-600">Seluruh asleb periode ini kembali menjadi Mahasiswa. Sertifikat dari template aktif akan diterbitkan, dilampirkan ke pengalaman profil, lalu dikirim melalui email.</p>
+                    <div>{{ akhiri_periode_form.password.label_tag }}{{ akhiri_periode_form.password }}</div>
+                    <label class="flex cursor-pointer items-start gap-3 text-sm font-semibold text-slate-700">{{ akhiri_periode_form.konfirmasi }}<span>{{ akhiri_periode_form.konfirmasi.label }}</span></label>
+                    <button type="submit" class="btn-secondary text-rose-700"><i data-lucide="check" class="h-4 w-4"></i>Konfirmasi akhiri masa tugas</button>
+                </form>
+            </details>
+            {% endif %}
             <details class="group mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-slate-50/70">
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-slate-800">
                     <div class="flex items-center gap-3"><span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-slate-600 shadow-sm"><i data-lucide="sliders-horizontal" class="h-5 w-5"></i></span><div><div class="font-black">Pengaturan lanjutan</div><div class="mt-1 text-xs text-slate-500">Jadwal pendaftaran, masa tugas, dan penghentian darurat</div></div></div>
@@ -325,15 +337,6 @@
                     <button type="submit" class="btn-primary gap-2 bg-cyan-700 shadow-cyan-900/15 hover:bg-cyan-800 sm:col-span-2"><i data-lucide="save" class="h-4 w-4"></i><span>Simpan Masa Tugas</span></button>
                 </form>
             </div>
-            <details class="group mt-5 overflow-hidden rounded-3xl border border-rose-200 bg-rose-50/70">
-                <summary class="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-rose-900"><div class="flex items-center gap-3"><span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-100"><i data-lucide="shield-alert" class="h-5 w-5"></i></span><div><div class="font-black">Akhiri Periode Asisten Lab</div><div class="mt-1 text-xs text-rose-700">Khusus Super Admin · memerlukan verifikasi password</div></div></div><i data-lucide="chevron-down" class="h-5 w-5 transition group-open:rotate-180"></i></summary>
-                <form method="post" action="{% url 'pendaftaran_asleb:periode_end' periode_aktif.pk %}" class="space-y-4 border-t border-rose-200 p-5" data-confirm-message="Akhiri periode {{ periode_aktif.nama }}? Seluruh Asisten Lab aktif akan dikembalikan menjadi Mahasiswa.">{% csrf_token %}
-                    <div class="rounded-2xl bg-white/80 p-4 text-sm leading-6 text-rose-800">Tindakan ini menonaktifkan akses Asisten Lab, mengembalikan role menjadi Mahasiswa, dan menolak pengajuan jadwal yang masih menunggu. Jadwal yang sudah diterima tetap menjadi arsip dan hanya dapat dilihat sesuai hak akses baru.</div>
-                    <div>{{ akhiri_periode_form.password.label_tag }}{{ akhiri_periode_form.password }}</div>
-                    <label class="flex cursor-pointer items-start gap-3 text-sm font-semibold text-rose-900">{{ akhiri_periode_form.konfirmasi }}<span>{{ akhiri_periode_form.konfirmasi.label }}</span></label>
-                    <button type="submit" class="inline-flex items-center gap-2 rounded-2xl bg-rose-700 px-4 py-3 text-sm font-black text-white transition hover:bg-rose-800"><i data-lucide="calendar-x-2" class="h-4 w-4"></i>Akhiri Periode Sekarang</button>
-                </form>
-            </details>
             {% endif %}
             <div class="mt-4 grid gap-3 text-sm text-slate-600 md:grid-cols-3">
                 <div class="rounded-2xl bg-amber-50 p-4 text-amber-800"><strong>Diajukan:</strong> perlu dicek laboran.</div>

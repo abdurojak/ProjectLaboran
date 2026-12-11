@@ -356,7 +356,7 @@ def notify_manual_asleb_removal(asleb, pengguna, *, reason, acted_by=None):
 
 
 @transaction.atomic
-def sync_expired_asleb_periods(value=None):
+def sync_expired_asleb_periods(value=None, *, skip_certificate_period_id=None):
     today = value or timezone.localdate()
     expired = Asleb.objects.filter(
         status='aktif',
@@ -501,6 +501,8 @@ def sync_expired_asleb_periods(value=None):
             item.slot.periode for item in completing_assignments
         }
         for period in completed_periods:
+            if period.pk == skip_certificate_period_id:
+                continue
             try:
                 issue_sertificates_for_period(period, affected_nims)
             except (OSError, ValueError):
@@ -526,7 +528,17 @@ def end_asleb_period(period, ended_by, value=None):
         'selesai', 'pendaftaran_mulai', 'pendaftaran_selesai',
         'diakhiri_pada', 'diakhiri_oleh', 'diperbarui_pada',
     ])
-    return sync_expired_asleb_periods(today)
+    inactive_count, demoted_count = sync_expired_asleb_periods(
+        today, skip_certificate_period_id=period.pk,
+    )
+    from .models import TemplateSertifikatAsleb
+    from .sertifikat import certificate_candidates, issue_sertificates_for_period
+    if certificate_candidates(period) and not TemplateSertifikatAsleb.objects.filter(
+        disetujui_pada__isnull=False, aktif=True,
+    ).exists():
+        raise ValueError('Aktifkan template sertifikat yang sudah disetujui sebelum mengakhiri masa tugas.')
+    issue_sertificates_for_period(period)
+    return inactive_count, demoted_count
 
 
 def get_recorded_asleb_period_count(nim):

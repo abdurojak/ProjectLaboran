@@ -3,6 +3,7 @@ from io import BytesIO
 from tempfile import TemporaryDirectory
 
 from django.core.files.base import ContentFile
+from django.core import mail
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -12,6 +13,7 @@ from PIL import Image
 import pypdfium2
 
 from apps.pengguna.models import PengalamanPengguna, Pengguna
+from apps.asleb.models import Asleb
 from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
 from apps.ruangan.models import RuanganLab
 
@@ -21,9 +23,59 @@ from .certificate_markup import (
     render_stylesheet, split_certificate_code, validate_certificate_markup,
 )
 from .sertifikat import format_nomor_sertifikat, issue_sertificates_for_period, preview_certificate_number, render_sertifikat
+from .services import end_asleb_period
 
 
 class SertifikatAslebTests(TestCase):
+    def _current_period_asleb(self):
+        period = PeriodeAsleb.get_for_date(timezone.localdate())
+        user = self._user('0642201477', 'Aslab Penutup', 'asisten_lab')
+        Asleb.objects.create(
+            nama=user.nama_pengguna, nim=user.nim_nik, no_hp=user.no_hp,
+            email=user.email, program_studi=user.prodi, semester=5,
+            matkul=str(self.matkul), periode_aktif=period,
+            tanggal_bergabung=period.mulai,
+        )
+        RiwayatAsleb.objects.create(
+            nim=user.nim_nik, nama=user.nama_pengguna, email=user.email,
+            periode=period, matkul=self.matkul, source_pendaftaran_id=7777,
+        )
+        return period, user
+
+    def test_manual_period_end_requires_active_approved_template(self):
+        period, user = self._current_period_asleb()
+        self.template.aktif = False
+        self.template.save(update_fields=['aktif'])
+        with self.assertRaisesMessage(ValueError, 'Aktifkan template sertifikat'):
+            end_asleb_period(period, self.laboran)
+        period.refresh_from_db()
+        user.refresh_from_db()
+        self.assertIsNone(period.diakhiri_pada)
+        self.assertEqual(user.role, 'asisten_lab')
+        self.assertFalse(SertifikatAsleb.objects.filter(periode=period).exists())
+
+    def test_manual_period_end_issues_email_experience_and_period_archive(self):
+        period, user = self._current_period_asleb()
+        session = self.client.session
+        session['pengguna_id'] = self.laboran.pk
+        session.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            ended, demoted = end_asleb_period(period, self.laboran)
+        self.assertEqual((ended, demoted), (1, 1))
+        period.refresh_from_db()
+        user.refresh_from_db()
+        certificate = SertifikatAsleb.objects.get(periode=period, nim=user.nim_nik)
+        experience = PengalamanPengguna.objects.get(sertifikat_asleb=certificate)
+        self.assertIsNotNone(period.diakhiri_pada)
+        self.assertEqual(user.role, 'mahasiswa')
+        self.assertEqual(experience.file_sertifikat.name, certificate.berkas.name)
+        self.assertIn('Terima kasih', mail.outbox[0].body)
+        self.assertIn('selamat', mail.outbox[0].body.lower())
+        archive = self.client.get(reverse('asleb:asleb_list'))
+        self.assertContains(archive, f'Arsip asleb per periode')
+        self.assertContains(archive, period.nama)
+        self.assertContains(archive, user.nama_pengguna)
+
     def test_email_retry_limit_and_manual_permission(self):
         from unittest.mock import patch
         from .sertifikat import _email_sertifikat

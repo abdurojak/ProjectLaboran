@@ -150,6 +150,8 @@ class PendaftaranAslebListView(LaboranPendaftaranRequiredMixin, ListView):
         context['is_super_admin'] = bool(pengguna and pengguna.role == LABORAN_ROLE)
         context['akhiri_periode_form'] = AkhiriPeriodeAslebForm()
         context['masa_tugas_form'] = MasaTugasAslebForm(instance=current_period)
+        context['masa_tugas_hari_tersisa'] = max(0, (current_period.selesai - today).days)
+        context['masa_tugas_bisa_diakhiri'] = not current_period.diakhiri_pada and current_period.selesai >= today
         return context
 
 
@@ -1131,7 +1133,11 @@ def end_period_manually(request, pk):
         messages.warning(request, 'Periode ini sudah berakhir.')
         return redirect('pendaftaran_asleb:pendaftaran_list')
 
-    inactive_count, demoted_count = end_asleb_period(period, pengguna)
+    try:
+        inactive_count, demoted_count = end_asleb_period(period, pengguna)
+    except (OSError, ValueError) as exc:
+        messages.error(request, f'Periode belum diakhiri. Sertifikat belum siap: {exc}')
+        return redirect('pendaftaran_asleb:pendaftaran_list')
     messages.success(
         request,
         f'Periode {period.nama} berhasil diakhiri. {inactive_count} data Aslab dinonaktifkan '
