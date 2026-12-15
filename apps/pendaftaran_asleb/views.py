@@ -7,7 +7,7 @@ from django.contrib.staticfiles import finders
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.urls import reverse_lazy
 from django.utils.text import get_valid_filename
 from django.utils import timezone
@@ -1174,6 +1174,17 @@ class MataKuliahAslebListView(LaboranPendaftaranRequiredMixin, ListView):
         for course in queryset:
             course.aslab_terisi = max(course.accepted_count, course.assigned_count)
         return queryset
+
+
+class MataKuliahAslebStatusView(LaboranPendaftaranRequiredMixin, View):
+    def post(self, request, pk):
+        value = request.POST.get('aktif')
+        if value not in ('0', '1'):
+            return JsonResponse({'error': 'Status tidak valid.'}, status=400)
+        matkul = get_object_or_404(MataKuliahAsleb, pk=pk)
+        matkul.aktif = value == '1'
+        matkul.save(update_fields=['aktif'])
+        return JsonResponse({'aktif': matkul.aktif})
 
 
 class MataKuliahAslebCreateView(LaboranPendaftaranRequiredMixin, CreateView):

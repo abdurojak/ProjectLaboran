@@ -80,9 +80,13 @@
                             </span>
                         </td>
                         <td>
-                            <span class="{% if matkul.aktif %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %} inline-flex rounded-full px-3 py-1 text-xs font-bold">
-                                {% if matkul.aktif %}Aktif{% else %}Nonaktif{% endif %}
-                            </span>
+                            <form method="post" action="{% url 'pendaftaran_asleb:matkul_status' matkul.pk %}" data-matkul-status-form data-no-global-loading="true">
+                                {% csrf_token %}
+                                <input type="hidden" name="aktif" value="{% if matkul.aktif %}0{% else %}1{% endif %}">
+                                <button type="submit" data-matkul-toggle aria-pressed="{% if matkul.aktif %}true{% else %}false{% endif %}" aria-label="Ubah status {{ matkul.nama }}" title="Klik untuk {% if matkul.aktif %}nonaktifkan{% else %}aktifkan{% endif %}" class="{% if matkul.aktif %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %} inline-flex rounded-full px-3 py-1 text-xs font-bold transition hover:ring-2 hover:ring-teal-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-50">
+                                    {% if matkul.aktif %}Aktif{% else %}Nonaktif{% endif %}
+                                </button>
+                            </form>
                         </td>
                         <td>
                             <div class="flex flex-wrap gap-3 text-sm font-semibold">
@@ -105,7 +109,7 @@
                     </tr>
                     {% endfor %}
                     <tr class="hidden" data-matkul-empty>
-                        <td colspan="9" class="py-12 text-center text-slate-500">Tidak ada matkul yang cocok dengan pencarian atau filter.</td>
+                        <td colspan="10" class="py-12 text-center text-slate-500">Tidak ada matkul yang cocok dengan pencarian atau filter.</td>
                     </tr>
                 </tbody>
             </table>
@@ -154,6 +158,39 @@
             statusFilter.value = '';
             applyFilters();
             search.focus();
+        });
+
+        document.querySelectorAll('[data-matkul-status-form]').forEach(function (form) {
+            form.addEventListener('submit', async function (event) {
+                event.preventDefault();
+                const button = form.querySelector('[data-matkul-toggle]');
+                const row = form.closest('[data-matkul-row]');
+                button.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                        headers: { 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    });
+                    if (!response.ok) throw new Error('Status gagal disimpan. Coba lagi.');
+                    const result = await response.json();
+                    row.dataset.status = result.aktif ? 'aktif' : 'nonaktif';
+                    form.elements.aktif.value = result.aktif ? '0' : '1';
+                    button.textContent = result.aktif ? 'Aktif' : 'Nonaktif';
+                    button.setAttribute('aria-pressed', String(result.aktif));
+                    button.title = result.aktif ? 'Klik untuk nonaktifkan' : 'Klik untuk aktifkan';
+                    button.classList.toggle('bg-emerald-100', result.aktif);
+                    button.classList.toggle('text-emerald-700', result.aktif);
+                    button.classList.toggle('bg-slate-100', !result.aktif);
+                    button.classList.toggle('text-slate-600', !result.aktif);
+                    applyFilters();
+                } catch (error) {
+                    alert(error.message);
+                } finally {
+                    button.disabled = false;
+                }
+            });
         });
     });
 </script>

@@ -1327,6 +1327,27 @@ class PendaftaranAslebViewTests(TestCase):
         self.assertContains(response, 'data-matkul-status')
         self.assertContains(response, 'data-matkul-row')
         self.assertContains(response, "row.classList.toggle('hidden', !matches)")
+        self.assertContains(response, 'data-matkul-status-form')
+
+    def test_matkul_status_bisa_diubah_langsung(self):
+        url = reverse('pendaftaran_asleb:matkul_status', args=[self.matkul.pk])
+        response = self.client.post(url, {'aktif': '0'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'aktif': False})
+        self.matkul.refresh_from_db()
+        self.assertFalse(self.matkul.aktif)
+
+        response = self.client.post(url, {'aktif': '1'})
+        self.assertEqual(response.json(), {'aktif': True})
+        self.matkul.refresh_from_db()
+        self.assertTrue(self.matkul.aktif)
+
+    def test_matkul_status_menolak_input_tidak_valid_dan_get(self):
+        url = reverse('pendaftaran_asleb:matkul_status', args=[self.matkul.pk])
+        self.assertEqual(self.client.post(url, {'aktif': 'ya'}).status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.matkul.refresh_from_db()
+        self.assertTrue(self.matkul.aktif)
 
     def test_edit_matkul_menyinkronkan_label_dan_kelas_jadwal_kalender(self):
         room = RuanganLab.objects.create(kode='LAB-MATKUL-SYNC', nama='Lab Sinkronisasi')
