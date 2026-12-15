@@ -1057,6 +1057,9 @@
                             </div>
                         </div>
 
+                        {% if peminjaman.status_campuran %}
+                        <p class="mt-4 text-sm font-semibold text-amber-700">Status barang berbeda. <a class="underline" href="{% url 'peminjaman:peminjaman_detail' peminjaman.pk %}">Periksa detail</a></p>
+                        {% else %}
                         <div class="mt-4 grid grid-cols-2 gap-2">
                             <form method="post" action="{% url 'dashboard:peminjaman_accept' peminjaman.pk %}">
                                 {% csrf_token %}
@@ -1073,6 +1076,7 @@
                                 </button>
                             </form>
                         </div>
+                        {% endif %}
                     </article>
                     {% endfor %}
                 </div>

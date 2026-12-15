@@ -134,10 +134,12 @@ class DashboardView(TemplateView):
                 continue
             seen_keys.add(key)
             if peminjaman.transaksi_id:
-                detail_count = PeminjamanAlat.objects.filter(transaksi_id=peminjaman.transaksi_id).count()
+                detail_qs = PeminjamanAlat.objects.filter(transaksi_id=peminjaman.transaksi_id)
             else:
-                detail_count = PeminjamanAlat.objects.filter(kode_pinjam=peminjaman.kode_pinjam).count()
-            peminjaman.jumlah_barang_transaksi = detail_count
+                detail_qs = PeminjamanAlat.objects.filter(kode_pinjam=peminjaman.kode_pinjam)
+            statuses = list(detail_qs.values_list('status', flat=True))
+            peminjaman.jumlah_barang_transaksi = len(statuses)
+            peminjaman.status_campuran = len(set(statuses)) > 1
             grouped.append(peminjaman)
             if len(grouped) >= limit:
                 break

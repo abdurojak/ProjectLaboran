@@ -293,6 +293,33 @@ class DashboardViewTests(TestCase):
         self.assertEqual(len(response.context['peminjaman_diajukan']), 1)
         self.assertContains(response, '2 barang dalam transaksi ini')
 
+    def test_dashboard_transaksi_status_campuran_tidak_menawarkan_aksi_massal(self):
+        barang_kedua = Barang.objects.create(nama='Kamera', jumlah=1)
+        transaksi = PeminjamanTransaksi.objects.create(
+            nama_peminjam='Budi', nim='2201002',
+            tanggal_pinjam=timezone.localdate(), tanggal_kembali=timezone.localdate(),
+        )
+        pending = PeminjamanAlat.objects.create(
+            transaksi=transaksi, barang=self.barang, kode_pinjam=transaksi.kode_pinjam,
+            nama_peminjam='Budi', nim='2201002',
+            tanggal_pinjam=timezone.localdate(), tanggal_kembali=timezone.localdate(),
+            status='diajukan',
+        )
+        PeminjamanAlat.objects.create(
+            transaksi=transaksi, barang=barang_kedua, kode_pinjam=transaksi.kode_pinjam,
+            nama_peminjam='Budi', nim='2201002',
+            tanggal_pinjam=timezone.localdate(), tanggal_kembali=timezone.localdate(),
+            status='dipinjam',
+        )
+
+        response = self.client.get(reverse('dashboard:home'))
+
+        self.assertEqual(len(response.context['peminjaman_diajukan']), 1)
+        self.assertTrue(response.context['peminjaman_diajukan'][0].status_campuran)
+        self.assertContains(response, 'Status barang berbeda.')
+        self.assertNotContains(response, reverse('dashboard:peminjaman_accept', args=[pending.pk]))
+        self.assertNotContains(response, reverse('dashboard:peminjaman_reject', args=[pending.pk]))
+
     def test_pending_peminjaman_actions_do_not_use_confirmation(self):
         PeminjamanAlat.objects.create(
             barang=self.barang,

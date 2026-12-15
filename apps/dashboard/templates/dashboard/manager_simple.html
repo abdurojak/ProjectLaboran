@@ -17,10 +17,14 @@
                     <p class="mt-1 text-xs text-slate-500">{{ peminjaman.nama_peminjam }} &middot; {{ peminjaman.tanggal_pinjam|date:"d M Y" }}</p>
                     {% if peminjaman.jumlah_barang_transaksi > 1 %}<p class="mt-1 text-xs font-semibold text-slate-500">{{ peminjaman.jumlah_barang_transaksi }} barang dalam transaksi ini</p>{% endif %}
                 </div>
+                {% if peminjaman.status_campuran %}
+                <div class="text-sm font-semibold text-amber-700">Status barang berbeda. <a class="underline" href="{% url 'peminjaman:peminjaman_detail' peminjaman.pk %}">Periksa detail</a></div>
+                {% else %}
                 <div class="grid w-full grid-cols-2 gap-2 sm:w-auto">
                     <form method="post" action="{% url 'dashboard:peminjaman_accept' peminjaman.pk %}">{% csrf_token %}<button class="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white" type="submit">Terima</button></form>
                     <form method="post" action="{% url 'dashboard:peminjaman_reject' peminjaman.pk %}">{% csrf_token %}<button class="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="submit">Tolak</button></form>
                 </div>
+                {% endif %}
             </article>
             {% empty %}
             <div class="rounded-2xl border border-dashed border-slate-200 px-4 py-7 text-center text-sm text-slate-500">Tidak ada pengajuan peminjaman.</div>
