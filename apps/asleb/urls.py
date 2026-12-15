@@ -1,5 +1,6 @@
 from django.urls import path
 from . import batch_honor
+from .grade_delivery import review_nilai_dosen, send_nilai_dosen, submit_nilai_dosen
 
 from .qr_attendance import qr_scan_confirm, qr_scan_preview, student_qr_image, student_qr_page
 
@@ -95,6 +96,9 @@ urlpatterns = [
     path('praktikum-mahasiswa/', PraktikumMahasiswaListView.as_view(), name='praktikum_mahasiswa_list'),
     path('praktikum-mahasiswa/tambah/', PesertaPraktikumBulkCreateView.as_view(), name='praktikum_peserta_create'),
     path('praktikum-mahasiswa/export/', export_nilai_praktikum_excel, name='praktikum_nilai_export'),
+    path('praktikum-mahasiswa/<int:matkul_pk>/kirim-nilai/', review_nilai_dosen, name='review_nilai_dosen'),
+    path('praktikum-mahasiswa/<int:matkul_pk>/serahkan-nilai/', submit_nilai_dosen, name='submit_nilai_dosen'),
+    path('praktikum-mahasiswa/<int:matkul_pk>/email-dosen/', send_nilai_dosen, name='send_nilai_dosen'),
     path('praktikum-mahasiswa/peserta/hapus-banyak/', bulk_delete_peserta_praktikum, name='praktikum_peserta_bulk_delete'),
     path('praktikum-mahasiswa/peserta/<int:pk>/edit/', PesertaPraktikumUpdateView.as_view(), name='praktikum_peserta_update'),
     path('praktikum-mahasiswa/<int:matkul_pk>/peserta/hapus-semua/', delete_all_peserta_praktikum, name='praktikum_peserta_delete_all'),

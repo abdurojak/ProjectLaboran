@@ -1667,9 +1667,12 @@ class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
             base_matkul_qs = base_matkul_qs.filter(kelas=selected_kelas)
         matkul_list = list(
             base_matkul_qs
+            .select_related('laboratorium')
             .prefetch_related('modul_praktikum')
         )
+        assigned_lab_ids = set(pengguna.laboratorium_ditugaskan.values_list('pk', flat=True)) if pengguna.role == LABORAN_ROLE else set()
         for matkul in matkul_list:
+            matkul.can_review_nilai = pengguna.role == ASISTEN_LAB_ROLE or matkul.laboratorium_id in assigned_lab_ids
             matkul.jumlah_peserta = matkul.peserta_praktikum.filter(aktif=True).count()
             matkul.modul_tersedia = list(matkul.modul_praktikum.all())
             matkul.peserta_modal_list = list(matkul.peserta_praktikum.select_related('pengguna').all())

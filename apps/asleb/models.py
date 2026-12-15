@@ -1046,3 +1046,26 @@ class PengingatAbsensiAsleb(models.Model):
         ]
         verbose_name = 'Pengingat Absensi Aslab'
         verbose_name_plural = 'Pengingat Absensi Aslab'
+
+
+class PengirimanNilaiDosen(models.Model):
+    STATUS_MENUNGGU = 'menunggu'
+    STATUS_TERKIRIM = 'terkirim'
+    STATUS_CHOICES = [
+        (STATUS_MENUNGGU, 'Menunggu pemeriksaan laboran'),
+        (STATUS_TERKIRIM, 'Terkirim ke dosen'),
+    ]
+
+    matkul = models.ForeignKey('pendaftaran_asleb.MataKuliahAsleb', on_delete=models.PROTECT, related_name='pengiriman_nilai')
+    periode = models.ForeignKey('pendaftaran_asleb.PeriodeAsleb', on_delete=models.PROTECT, related_name='pengiriman_nilai')
+    snapshot_rows = models.JSONField()
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_MENUNGGU)
+    diserahkan_oleh = models.ForeignKey('pengguna.Pengguna', on_delete=models.SET_NULL, null=True, related_name='nilai_diserahkan')
+    diserahkan_pada = models.DateTimeField(auto_now_add=True)
+    diperiksa_oleh = models.ForeignKey('pengguna.Pengguna', on_delete=models.SET_NULL, null=True, blank=True, related_name='nilai_diperiksa')
+    email_tujuan = models.EmailField(blank=True)
+    dikirim_pada = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['matkul', 'periode'], name='unique_pengiriman_nilai_per_periode')]
+        ordering = ['-diserahkan_pada']

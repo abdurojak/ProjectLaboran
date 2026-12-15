@@ -418,7 +418,7 @@ class MataKuliahAslebForm(forms.ModelForm):
     class Meta:
         model = MataKuliahAsleb
         fields = [
-            'kode', 'kode_mk', 'nama', 'sks', 'dosen', 'kelas', 'laboratorium',
+            'kode', 'kode_mk', 'nama', 'sks', 'dosen', 'email_dosen', 'kelas', 'laboratorium',
             'maksimal_aslab', 'aktif',
         ]
         widgets = {
@@ -427,6 +427,7 @@ class MataKuliahAslebForm(forms.ModelForm):
             'nama': forms.TextInput(attrs={'placeholder': 'Nama mata kuliah'}),
             'sks': forms.NumberInput(attrs={'min': 0, 'placeholder': 'Contoh: 3'}),
             'dosen': forms.TextInput(attrs={'placeholder': 'Nama dosen'}),
+            'email_dosen': forms.EmailInput(attrs={'placeholder': 'nama@trisakti.ac.id'}),
             'kelas': forms.TextInput(attrs={'placeholder': 'Contoh: TIF-01'}),
             'maksimal_aslab': forms.NumberInput(attrs={'min': 1, 'max': 5}),
         }

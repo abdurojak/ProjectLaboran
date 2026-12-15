@@ -466,6 +466,7 @@
                     </div>
                     {% if rekap_matkul %}
                     <div class="flex flex-wrap gap-2">
+                        {% if rekap_matkul.can_review_nilai %}<a class="btn-secondary gap-2" href="{% url 'asleb:review_nilai_dosen' rekap_matkul.pk %}"><i data-lucide="mail-check" class="h-4 w-4"></i>{% if is_asisten_lab %}Serahkan Nilai{% else %}Periksa & Kirim Nilai{% endif %}</a>{% endif %}
                         <span class="matkul-stat-chip bg-brand-50 text-brand-800">{{ rekap_matkul.jumlah_peserta }} peserta</span>
                         <span class="matkul-stat-chip bg-blue-50 text-blue-700">{{ rekap_modules|length }} modul</span>
                         <span class="matkul-stat-chip bg-emerald-50 text-emerald-700">{{ rekap_summary.kelengkapan }}% lengkap</span>
@@ -527,6 +528,7 @@
                             </p>
                         </div>
                         <div class="flex flex-wrap gap-2">
+                            {% if item.can_review_nilai %}<a class="btn-secondary gap-2" href="{% url 'asleb:review_nilai_dosen' item.pk %}"><i data-lucide="mail-check" class="h-4 w-4"></i>{% if is_asisten_lab %}Serahkan Nilai{% else %}Periksa & Kirim Nilai{% endif %}</a>{% endif %}
                             <span class="matkul-stat-chip bg-brand-50 text-brand-800">{{ item.jumlah_peserta }} peserta</span>
                             <span class="matkul-stat-chip bg-blue-50 text-blue-700">{{ item.modul_tersedia|length }} modul</span>
                             <span class="matkul-stat-chip bg-emerald-50 text-emerald-700">Fokus aktif</span>

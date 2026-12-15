@@ -46,6 +46,7 @@ class MataKuliahAsleb(models.Model):
     nama = models.CharField(max_length=200)
     sks = models.PositiveSmallIntegerField('SKS', default=0, blank=True)
     dosen = models.CharField(max_length=200)
+    email_dosen = models.EmailField('Email dosen', blank=True)
     kelas = models.CharField(max_length=50)
     laboratorium = models.ForeignKey(
         'ruangan.RuanganLab',

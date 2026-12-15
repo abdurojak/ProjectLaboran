@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Pengiriman Nilai Dosen{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-6xl space-y-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <p class="text-sm font-bold uppercase text-teal-700">Rekap nilai praktikum</p>
+            <h1 class="mt-1 text-2xl font-black text-slate-900">{{ matkul.nama }} · {{ matkul.kelas }}</h1>
+            <p class="mt-1 text-sm text-slate-500">{{ matkul.dosen }}{% if matkul.email_dosen %} · {{ matkul.email_dosen }}{% endif %}</p>
+        </div>
+        <a class="btn-secondary" href="{% url 'asleb:praktikum_mahasiswa_list' %}?matkul={{ matkul.pk }}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali</a>
+    </div>
+
+    <div class="surface-card p-5">
+        {% if delivery %}
+        <p class="font-bold text-slate-900">{{ delivery.get_status_display }} · {{ delivery.periode.nama }}</p>
+        <p class="mt-1 text-sm text-slate-500">Diserahkan oleh {{ delivery.diserahkan_oleh.nama_pengguna|default:"Asisten Lab" }} pada {{ delivery.diserahkan_pada|date:"d M Y H:i" }}.</p>
+        {% if delivery.dikirim_pada %}<p class="mt-1 text-sm text-emerald-700">Dikirim ke {{ delivery.email_tujuan }} pada {{ delivery.dikirim_pada|date:"d M Y H:i" }} oleh {{ delivery.diperiksa_oleh.nama_pengguna|default:"Laboran" }}.</p>{% endif %}
+        {% elif is_asleb %}
+        <p class="text-sm text-slate-600">Rekap belum diserahkan ke laboran.</p>
+        {% else %}
+        <p class="text-sm text-slate-600">Belum ada rekap yang diserahkan asisten lab untuk mata kuliah ini.</p>
+        {% endif %}
+    </div>
+
+    {% if rows %}
+    <div class="surface-card overflow-hidden">
+        <div class="border-b border-slate-200 px-5 py-4"><h2 class="font-bold text-slate-900">Pratinjau nilai yang akan dikirim</h2></div>
+        <div class="overflow-x-auto"><table class="min-w-[900px]"><thead><tr>{% for cell in rows.0 %}<th>{{ cell }}</th>{% endfor %}</tr></thead><tbody>{% for row in rows|slice:"1:" %}<tr>{% for cell in row %}<td>{{ cell|default:"-" }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+    </div>
+    {% endif %}
+
+    {% if is_asleb %}
+        {% if delivery.status != 'terkirim' %}
+        <form method="post" action="{% url 'asleb:submit_nilai_dosen' matkul.pk %}" class="surface-card flex flex-wrap items-center justify-between gap-4 p-5">{% csrf_token %}
+            <p class="text-sm text-slate-600">{% if ready %}Nilai lengkap dan siap diserahkan untuk pemeriksaan laboran.{% else %}Lengkapi nilai seluruh peserta pada setiap modul dahulu.{% endif %}</p>
+            <button type="submit" class="btn-primary" {% if not ready %}disabled{% endif %}><i data-lucide="send" class="h-4 w-4"></i>Serahkan ke Laboran</button>
+        </form>
+        {% endif %}
+    {% elif delivery and delivery.status == 'menunggu' %}
+        <form method="post" action="{% url 'asleb:send_nilai_dosen' matkul.pk %}" class="surface-card flex flex-wrap items-center justify-between gap-4 p-5">{% csrf_token %}
+            <input type="hidden" name="snapshot_digest" value="{{ digest }}">
+            <div><p class="font-bold text-slate-900">Kirim ke dosen</p><p class="mt-1 text-sm text-slate-600">Periksa seluruh nilai di atas sebelum mengirim ke {{ matkul.email_dosen|default:"email dosen yang belum diisi" }}.</p>{% if not matkul.email_dosen %}<a class="mt-1 inline-block text-sm font-bold text-teal-700" href="{% url 'pendaftaran_asleb:matkul_update' matkul.pk %}">Isi email dosen</a>{% endif %}</div>
+            <button type="submit" class="btn-primary" {% if not matkul.email_dosen %}disabled{% endif %}><i data-lucide="mail-check" class="h-4 w-4"></i>Periksa & Kirim Sekali</button>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}

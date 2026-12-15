@@ -63,6 +63,8 @@ class PenggunaLoginRequiredMiddleware:
         'praktikum_mahasiswa_list',
         'praktikum_nilai',
         'praktikum_nilai_export',
+        'review_nilai_dosen',
+        'submit_nilai_dosen',
         'praktikum_peserta_create',
         'praktikum_peserta_update',
         'praktikum_peserta_delete',
