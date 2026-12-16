@@ -148,6 +148,8 @@ class DashboardView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         pengguna = getattr(self.request, 'current_pengguna', None)
+        context['apk_available'] = settings.MOBILE_APK_PATH.is_file()
+        context['apk_version'] = settings.MOBILE_APK_VERSION
         inventaris_qs = InventarisBarang.objects.all()
         barang_qs = Barang.objects.all()
         jadwal_qs = JadwalPraktikum.objects.all()

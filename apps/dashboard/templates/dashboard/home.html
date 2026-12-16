@@ -522,10 +522,15 @@
                 <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700"><i data-lucide="smartphone" class="h-6 w-6"></i></span>
                 <div class="min-w-0">
                     <p class="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">LabHub Mobile</p>
-                    <h2 class="mt-1 text-lg font-black text-slate-900">Aplikasi Android sudah tersedia</h2>
+                    <h2 class="mt-1 text-lg font-black text-slate-900">LabHub Android {{ apk_version }} tersedia</h2>
                 </div>
             </div>
-            <a href="{% url 'dashboard:android_app' %}" class="btn-primary gap-2"><i data-lucide="download" class="h-4 w-4"></i><span>Unduh APK Android</span></a>
+            <div class="flex flex-wrap items-center gap-3">
+                {% if apk_available %}
+                <a href="{% url 'dashboard:android_app_download' %}" class="btn-primary gap-2"><i data-lucide="download" class="h-4 w-4"></i><span>Unduh APK terbaru</span></a>
+                {% endif %}
+                <a href="{% url 'dashboard:android_app' %}" class="text-sm font-semibold text-brand-700 hover:underline">Lihat detail aplikasi</a>
+            </div>
         </section>
         {% comment %}
         <div class="grid gap-4">

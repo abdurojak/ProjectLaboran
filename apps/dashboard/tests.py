@@ -81,6 +81,15 @@ class DashboardViewTests(TestCase):
                 response = self.client.get(reverse('dashboard:home'))
                 self.assertContains(response, reverse('dashboard:android_app'))
 
+    def test_dashboard_menampilkan_versi_dan_unduhan_langsung_jika_apk_tersedia(self):
+        with TemporaryDirectory() as directory:
+            apk_path = Path(directory) / 'LabHub.apk'
+            apk_path.write_bytes(b'test-apk')
+            with override_settings(MOBILE_APK_PATH=apk_path, MOBILE_APK_VERSION='1.0.16'):
+                response = self.client.get(reverse('dashboard:home'))
+        self.assertContains(response, 'LabHub Android 1.0.16 tersedia')
+        self.assertContains(response, reverse('dashboard:android_app_download'))
+
     def test_unduhan_android_mengirim_apk_sebagai_lampiran(self):
         with TemporaryDirectory() as directory:
             apk_path = Path(directory) / 'LabHub-test.apk'
