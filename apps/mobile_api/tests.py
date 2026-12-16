@@ -15,9 +15,11 @@ from apps.asleb.models import (
     AbsensiAsleb,
     AbsensiMasukAsleb,
     Asleb,
+    HasilPraktikumMahasiswa,
     HonorAsleb,
     IzinAbsensiManualAsleb,
     ModulPraktikum,
+    PesertaPraktikum,
     PengaturanAbsensiAsleb,
 )
 from apps.asleb.views import sync_honor_from_absensi
@@ -28,7 +30,7 @@ from apps.inventaris.models import Barang, FotoInventarisBarang, InventarisBaran
 from apps.core.models import PercakapanBantuan, PesanBantuan
 from apps.jadwal.models import JadwalPraktikum
 from apps.pendaftaran_asleb.models import AslabAssignment, AslabSlot, MataKuliahAsleb, PeriodeAsleb, RiwayatAsleb
-from apps.pengguna.models import Pengguna
+from apps.pengguna.models import Pengguna, PesanPribadi
 from apps.peminjaman.models import PeminjamanAlat
 from apps.ruangan.models import RuanganLab
 
@@ -744,6 +746,88 @@ class MobileAbsensiApiTests(TestCase):
             {'message': 'Tidak boleh'}, format='json',
         )
         self.assertEqual(own.status_code, 404)
+
+    def test_mahasiswa_dapat_menampilkan_qr_absensi_di_apk(self):
+        PesertaPraktikum.objects.create(
+            matkul=self.matkul, pengguna=self.mahasiswa,
+            nim=self.mahasiswa.nim_nik, nama=self.mahasiswa.nama_pengguna,
+        )
+        login = self.client.post(reverse('mobile_api:login'), {
+            'identifier': self.mahasiswa.nim_nik, 'password': 'Password123!',
+        }, format='json')
+        self.assertEqual(login.status_code, 200, login.data)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['tokens']['access']}")
+
+        response = self.client.get(reverse('mobile_api:mahasiswa_qr'))
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['token'])
+        self.assertEqual(response.data['expires_in'], 60)
+
+    def test_asleb_memindai_qr_mahasiswa_di_apk_sekali_per_modul(self):
+        self.mahasiswa.foto = valid_photo('mahasiswa-qr.jpg')
+        self.mahasiswa.save(update_fields=['foto'])
+        PesertaPraktikum.objects.create(
+            matkul=self.matkul, pengguna=self.mahasiswa,
+            nim=self.mahasiswa.nim_nik, nama=self.mahasiswa.nama_pengguna,
+        )
+        student_login = self.client.post(reverse('mobile_api:login'), {
+            'identifier': self.mahasiswa.nim_nik, 'password': 'Password123!',
+        }, format='json')
+        self.assertEqual(student_login.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {student_login.data['tokens']['access']}")
+        token = self.client.get(reverse('mobile_api:mahasiswa_qr')).data['token']
+        self.authenticate()
+        preview_url = reverse('mobile_api:aslab_qr_scan', args=[self.matkul.pk, self.module.pk, 'preview'])
+        confirm_url = reverse('mobile_api:aslab_qr_scan', args=[self.matkul.pk, self.module.pk, 'confirm'])
+
+        preview = self.client.post(preview_url, {'token': token}, format='json')
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual(preview.data['nim'], self.mahasiswa.nim_nik)
+        self.assertTrue(preview.data['foto'].startswith('http'))
+        confirmed = self.client.post(confirm_url, {'token': token}, format='json')
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        self.assertTrue(HasilPraktikumMahasiswa.objects.filter(
+            peserta__nim=self.mahasiswa.nim_nik, modul=self.module,
+            sumber_absensi='qr', status_absensi='hadir',
+        ).exists())
+        duplicate = self.client.post(confirm_url, {'token': token}, format='json')
+        self.assertEqual(duplicate.status_code, 409)
+
+    def test_chat_mobile_tidak_menampilkan_atau_menerima_admin(self):
+        admin = Pengguna.objects.create(
+            nama_pengguna='Admin Mobile', nim_nik='ADM-MOBILE',
+            email='admin.mobile@trisakti.ac.id', password='Password123!',
+            no_hp='081200000003', alamat='Jakarta', fakultas='Teknologi Industri',
+            prodi='Informatika', gender='laki_laki', role='admin', is_verified=True,
+        )
+        self.authenticate()
+
+        users = self.client.get(reverse('mobile_api:peer_chat_users'))
+        self.assertEqual(users.status_code, 200)
+        self.assertNotIn(admin.pk, [item['id'] for item in users.data['results']])
+        response = self.client.post(
+            reverse('mobile_api:peer_chat_thread', args=[admin.pk]),
+            {'message': 'Halo'}, format='json',
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_status_chat_menghitung_pengirim_dan_pesan_terbaru(self):
+        first = PesanPribadi.objects.create(
+            pengirim=self.mahasiswa, penerima=self.user, isi='Pesan pertama',
+        )
+        latest = PesanPribadi.objects.create(
+            pengirim=self.mahasiswa, penerima=self.user, isi='Pesan kedua',
+        )
+        self.authenticate()
+
+        response = self.client.get(reverse('mobile_api:peer_chat_status'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['unread_count'], 1)
+        self.assertEqual(response.data['latest_message_id'], latest.pk)
+        self.assertEqual(response.data['latest_sender'], self.mahasiswa.nama_pengguna)
+        self.assertLess(first.pk, latest.pk)
 
     @patch('apps.mobile_api.views.validate_schedule_time', return_value=(True, '', 'sudah_absen'))
     def test_absensi_masuk_tanpa_lokasi_menyimpan_foto(self, _mock_time):

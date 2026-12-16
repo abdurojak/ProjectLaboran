@@ -5,7 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../providers/attendance_provider.dart';
 import '../providers/auth_provider.dart';
-import 'chatbot_screen.dart';
+import '../providers/chat_notification_provider.dart';
+import '../services/chat_notifications.dart';
 import 'dashboard_screen.dart';
 import 'history_screen.dart';
 import 'laboran_dashboard_screen.dart';
@@ -28,18 +29,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int index = 0;
   Timer? chatStatusTimer;
   int? lastUnreadCount;
+  int lastMessageId = 0;
+  bool chatStatusBusy = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ChatNotifications.onOpenChat = _openChat;
+    ChatNotifications.requestPermission().catchError((_) {});
     Future.microtask(_checkChatStatus);
-    chatStatusTimer = Timer.periodic(const Duration(seconds: 20), (_) => _checkChatStatus());
+    chatStatusTimer = Timer.periodic(
+      const Duration(seconds: 8),
+      (_) => _checkChatStatus(),
+    );
   }
 
   @override
   void dispose() {
     chatStatusTimer?.cancel();
+    ChatNotifications.onOpenChat = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -50,25 +59,56 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   Future<void> _checkChatStatus() async {
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        chatStatusBusy) {
+      return;
+    }
+    chatStatusBusy = true;
     try {
-      final result = await context.read<AttendanceProvider>().api.peerChatStatus();
+      final result = await context
+          .read<AttendanceProvider>()
+          .api
+          .peerChatStatus();
       if (!mounted) return;
       final count = result['unread_count'] as int? ?? 0;
-      if (lastUnreadCount != null && count > lastUnreadCount!) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('$count pesan chat belum dibaca'),
-          action: SnackBarAction(
-            label: 'Buka',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const PeerChatScreen())),
+      final latestId = result['latest_message_id'] as int? ?? 0;
+      if (lastUnreadCount != null && latestId > lastMessageId) {
+        lastMessageId = latestId;
+        final sender = result['latest_sender'] as String? ?? 'pengguna';
+        try {
+          await ChatNotifications.showMessage(
+            id: latestId,
+            sender: sender,
+            sound: context.read<ChatNotificationProvider>().sound,
+          );
+        } catch (_) {
+          // The in-app notice still works when system notifications are denied.
+        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Pesan baru dari $sender'),
+            action: SnackBarAction(label: 'Buka', onPressed: _openChat),
           ),
-        ));
+        );
       }
-      lastUnreadCount = count;
+      if (latestId > lastMessageId) lastMessageId = latestId;
+      if (mounted && lastUnreadCount != count) {
+        setState(() => lastUnreadCount = count);
+      }
     } catch (_) {
       // Koneksi sementara terputus; pemeriksaan berikutnya akan mencoba lagi.
+    } finally {
+      chatStatusBusy = false;
     }
+  }
+
+  void _openChat() {
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PeerChatScreen()),
+    );
   }
 
   Future<void> _confirmLogout() async {
@@ -109,21 +149,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             LaboranDashboardScreen(),
             LaboranInventoryScreen(),
             LaboranLoansScreen(),
-            ChatbotScreen(),
+            PeerChatScreen(),
             ProfileScreen(),
           ]
         : isMahasiswa
         ? const [
             MahasiswaHomeScreen(),
             StudentQrScreen(),
-            ChatbotScreen(),
+            PeerChatScreen(),
             ProfileScreen(),
           ]
         : const [
             DashboardScreen(),
             ScheduleListScreen(),
             HistoryScreen(),
-            ChatbotScreen(),
+            PeerChatScreen(),
             ProfileScreen(),
           ];
     final destinations = isLaboran
@@ -146,7 +186,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             NavigationDestination(
               icon: Icon(Icons.chat_bubble_outline),
               selectedIcon: Icon(Icons.chat_bubble),
-              label: 'Bantuan',
+              label: 'Chat',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),
@@ -168,7 +208,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             NavigationDestination(
               icon: Icon(Icons.chat_bubble_outline),
               selectedIcon: Icon(Icons.chat_bubble),
-              label: 'Bantuan',
+              label: 'Chat',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),
@@ -195,7 +235,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             NavigationDestination(
               icon: Icon(Icons.chat_bubble_outline),
               selectedIcon: Icon(Icons.chat_bubble),
-              label: 'Bantuan',
+              label: 'Chat',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),

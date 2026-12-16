@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../providers/attendance_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/chat_notification_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/chat_notifications.dart';
 import '../utils/app_theme.dart';
 import '../widgets/authenticated_network_image.dart';
 
@@ -80,6 +82,58 @@ class ProfileScreen extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                       ),
                     ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Suara notifikasi chat',
+                    style: TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButton<ChatNotificationSound>(
+                          isExpanded: true,
+                          value: context
+                              .watch<ChatNotificationProvider>()
+                              .sound,
+                          items: ChatNotificationSound.values
+                              .map(
+                                (sound) => DropdownMenuItem(
+                                  value: sound,
+                                  child: Text(sound.label),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) {
+                            if (value != null) {
+                              context.read<ChatNotificationProvider>().setSound(
+                                value,
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Dengarkan contoh',
+                        icon: const Icon(Icons.play_arrow),
+                        onPressed: () => ChatNotifications.showMessage(
+                          id: 0,
+                          sender: 'LabHub',
+                          sound: context.read<ChatNotificationProvider>().sound,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

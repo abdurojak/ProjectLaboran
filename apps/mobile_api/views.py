@@ -100,8 +100,13 @@ class PeerChatStatusView(APIView):
 
     def get(self, request):
         touch_presence(request.user)
-        unread = PesanPribadi.objects.filter(penerima=request.user, dibaca_pada__isnull=True).count()
-        return Response({'unread_count': unread})
+        unread = PesanPribadi.objects.filter(penerima=request.user, dibaca_pada__isnull=True)
+        latest = unread.select_related('pengirim').order_by('-pk').first()
+        return Response({
+            'unread_count': unread.values('pengirim_id').distinct().count(),
+            'latest_message_id': latest.pk if latest else None,
+            'latest_sender': latest.pengirim.nama_pengguna if latest else None,
+        })
 
 
 class PeerChatUsersView(APIView):
@@ -113,7 +118,10 @@ class PeerChatUsersView(APIView):
         unread = dict(PesanPribadi.objects.filter(
             penerima=request.user, dibaca_pada__isnull=True,
         ).values('pengirim_id').annotate(total=Count('pk')).values_list('pengirim_id', 'total'))
-        users = Pengguna.objects.filter(is_verified=True).exclude(pk=request.user.pk).exclude(role='admin').order_by('nama_pengguna')
+        users = Pengguna.objects.filter(
+            is_verified=True, role__in=('mahasiswa', 'asisten_lab', 'laboran'),
+        ).exclude(pk=request.user.pk).order_by('nama_pengguna')
+        users = sorted(users, key=lambda user: (unread.get(user.pk, 0) == 0, user.nama_pengguna.casefold()))
         return Response({'results': [
             {
                 'id': user.pk,
@@ -131,7 +139,9 @@ class PeerChatThreadView(APIView):
     permission_classes = [IsMobileUser]
 
     def get_target(self, request, pk):
-        return Pengguna.objects.filter(pk=pk, is_verified=True).exclude(pk=request.user.pk).exclude(role='admin').first()
+        return Pengguna.objects.filter(
+            pk=pk, is_verified=True, role__in=('mahasiswa', 'asisten_lab', 'laboran'),
+        ).exclude(pk=request.user.pk).first()
 
     def get(self, request, pk):
         target = self.get_target(request, pk)
@@ -199,7 +209,7 @@ class AslabQrScanView(APIView):
             asisten, mahasiswa, peserta, modul, matkul = resolved
             result = {'nama': mahasiswa.nama_pengguna, 'nim': mahasiswa.nim_nik, 'matkul': str(matkul), 'modul': f'Modul {modul.nomor} - {modul.judul}'}
             if action == 'preview':
-                result['foto'] = mahasiswa.foto.url if mahasiswa.foto else ''
+                result['foto'] = absolute_file_url(request, mahasiswa.foto)
                 response = Response(result)
                 response['Cache-Control'] = 'no-store'
                 return response

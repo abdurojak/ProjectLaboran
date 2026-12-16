@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../services/api_service.dart';
+import '../providers/auth_provider.dart';
 
 class StudentQrScreen extends StatefulWidget {
   const StudentQrScreen({super.key});
@@ -77,6 +78,7 @@ class _StudentQrScreenState extends State<StudentQrScreen>
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<AuthProvider>().user;
     final valid =
         _token != null &&
         _expiresAt != null &&
@@ -89,6 +91,13 @@ class _StudentQrScreenState extends State<StudentQrScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text(
+                user?.nama ?? 'Mahasiswa',
+                style: Theme.of(context).textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              Text(user?.identitas ?? '', textAlign: TextAlign.center),
+              const SizedBox(height: 20),
               if (valid)
                 QrImageView(
                   key: ValueKey(_token),

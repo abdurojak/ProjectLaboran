@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../services/api_service.dart';
+import '../widgets/authenticated_network_image.dart';
 
 class AslabQrScannerScreen extends StatefulWidget {
   const AslabQrScannerScreen({super.key});
@@ -78,6 +79,15 @@ class _AslabQrScannerScreenState extends State<AslabQrScannerScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if ((preview['foto'] as String? ?? '').isNotEmpty) ...[
+                AuthenticatedNetworkImage(
+                  preview['foto'] as String,
+                  width: 96,
+                  height: 96,
+                  fit: BoxFit.cover,
+                ),
+                const SizedBox(height: 12),
+              ],
               Text(
                 preview['nama'] as String,
                 style: const TextStyle(fontWeight: FontWeight.bold),

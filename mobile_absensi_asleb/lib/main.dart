@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'providers/attendance_provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/chat_notification_provider.dart';
 import 'providers/laboran_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/login_screen.dart';
@@ -38,6 +39,9 @@ class LabHubApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AttendanceProvider(api)),
         ChangeNotifierProvider(create: (_) => LaboranProvider(api)),
         ChangeNotifierProvider(create: (_) => ThemeProvider()..load()),
+        ChangeNotifierProvider(
+          create: (_) => ChatNotificationProvider()..load(),
+        ),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) => MaterialApp(
@@ -78,7 +82,9 @@ class _AppVersionGateState extends State<AppVersionGate> {
       future: _check,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         if (snapshot.hasError) {
           return _VersionMessage(
@@ -96,7 +102,8 @@ class _AppVersionGateState extends State<AppVersionGate> {
           return _VersionMessage(
             icon: Icons.system_update_alt,
             title: 'Update wajib tersedia',
-            message: config['message'] as String? ??
+            message:
+                config['message'] as String? ??
                 'Perbarui LabHub agar aplikasi dapat digunakan kembali.',
             detail: 'Versi terbaru ${config['latest_version'] ?? '-'}',
             buttonLabel: 'Unduh Versi Terbaru',
@@ -152,15 +159,39 @@ class _VersionMessage extends StatelessWidget {
                         CircleAvatar(
                           radius: 36,
                           backgroundColor: const Color(0xFFD1FAE5),
-                          child: Icon(icon, size: 38, color: const Color(0xFF047857)),
+                          child: Icon(
+                            icon,
+                            size: 38,
+                            color: const Color(0xFF047857),
+                          ),
                         ),
                         const SizedBox(height: 22),
-                        Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
                         const SizedBox(height: 12),
-                        Text(message, textAlign: TextAlign.center, style: const TextStyle(height: 1.5, color: Color(0xFF64748B))),
+                        Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            height: 1.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
                         if (detail != null) ...[
                           const SizedBox(height: 10),
-                          Text(detail!, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF047857))),
+                          Text(
+                            detail!,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF047857),
+                            ),
+                          ),
                         ],
                         const SizedBox(height: 24),
                         FilledButton.icon(
