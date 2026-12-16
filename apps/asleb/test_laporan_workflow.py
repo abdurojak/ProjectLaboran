@@ -128,7 +128,7 @@ class LaporanWorkflowTests(TestCase):
         self.assertEqual(ProgresTugasPraktikum.objects.get(tugas=task, peserta=self.participant).status, 'in_progress')
         self.assertEqual(self.submit(task).status_code, 302)
         report = PengumpulanLaporanPraktikum.objects.get(tugas=task, peserta=self.participant)
-        self.assertEqual(ProgresTugasPraktikum.objects.get(tugas=task, peserta=self.participant).status, 'submitted')
+        self.assertEqual(ProgresTugasPraktikum.objects.get(tugas=task, peserta=self.participant).status, 'in_review')
         self.assertFalse(ProgresTugasPraktikum.objects.filter(tugas=task, peserta=self.other_participant).exists())
         self.assertEqual(self.submit(task).status_code, 200)
         self.assertEqual(PengumpulanLaporanPraktikum.objects.filter(tugas=task, peserta=self.participant).count(), 1)
@@ -136,6 +136,10 @@ class LaporanWorkflowTests(TestCase):
 
         self.login(self.laboran)
         self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('asleb:laporan_review', args=[report.pk])).status_code, 200)
+        self.assertEqual(self.client.post(reverse('asleb:laporan_start_review', args=[report.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('asleb:laporan_review', args=[report.pk]), {'nilai': '87.50'}).status_code, 403)
+        self.login(self.asleb)
         self.assertEqual(self.client.post(reverse('asleb:laporan_start_review', args=[report.pk])).status_code, 302)
         self.assertEqual(ProgresTugasPraktikum.objects.get(tugas=task, peserta=self.participant).status, 'in_review')
         response = self.client.post(reverse('asleb:laporan_review', args=[report.pk]), {
@@ -144,7 +148,7 @@ class LaporanWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 302, response.content[:500])
         report.refresh_from_db()
         self.assertEqual(report.nilai, Decimal('87.50'))
-        self.assertEqual(report.diperiksa_oleh, self.laboran)
+        self.assertEqual(report.diperiksa_oleh, self.asleb)
         self.assertEqual(ProgresTugasPraktikum.objects.get(tugas=task, peserta=self.participant).status, 'graded')
         self.assertFalse(ProgresTugasPraktikum.objects.filter(tugas=task, peserta=self.other_participant).exists())
         self.login(self.student)
@@ -164,7 +168,7 @@ class LaporanWorkflowTests(TestCase):
         self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_detail', args=[task.pk])).status_code, 200)
         self.assertNotContains(self.client.get(reverse('asleb:laporan_tugas_detail', args=[task.pk])), 'laporan.pdf')
 
-    def test_asleb_menilai_dan_laboran_dapat_mengubah_nilai(self):
+    def test_asleb_menilai_dan_laboran_hanya_memeriksa_nilai(self):
         task = self.task()
         self.login(self.student)
         self.assertEqual(self.submit(task).status_code, 302)
@@ -176,10 +180,11 @@ class LaporanWorkflowTests(TestCase):
         self.assertEqual(report.nilai, Decimal('90'))
         self.assertEqual(report.diperiksa_oleh, self.asleb)
         self.login(self.laboran)
-        self.assertEqual(self.client.post(reverse('asleb:laporan_review', args=[report.pk]), {'nilai': '85', 'catatan_asisten': 'Koreksi laboran'}).status_code, 302)
+        self.assertEqual(self.client.get(reverse('asleb:laporan_review', args=[report.pk])).status_code, 200)
+        self.assertEqual(self.client.post(reverse('asleb:laporan_review', args=[report.pk]), {'nilai': '85', 'catatan_asisten': 'Koreksi laboran'}).status_code, 403)
         report.refresh_from_db()
-        self.assertEqual(report.nilai, Decimal('85'))
-        self.assertEqual(report.diperiksa_oleh, self.laboran)
+        self.assertEqual(report.nilai, Decimal('90'))
+        self.assertEqual(report.diperiksa_oleh, self.asleb)
         self.assertNotEqual(self.client.get(reverse('asleb:laporan_tugas_create')).status_code, 200)
         self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_update', args=[task.pk])).status_code, 403)
         self.assertEqual(self.client.post(reverse('asleb:laporan_tugas_delete', args=[task.pk])).status_code, 403)
@@ -245,7 +250,7 @@ class LaporanWorkflowTests(TestCase):
         self.login(self.student)
         self.assertEqual(self.submit(task).status_code, 302)
         report = PengumpulanLaporanPraktikum.objects.get(tugas=task)
-        self.login(self.laboran)
+        self.login(self.asleb)
         review_url = reverse('asleb:laporan_review', args=[report.pk])
         for invalid in ('101', '-1', ''):
             self.assertEqual(self.client.post(review_url, {'nilai': invalid}).status_code, 200)

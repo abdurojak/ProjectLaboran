@@ -3231,7 +3231,7 @@ class AslebViewTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn('format_file', form.errors)
 
-    def test_laboran_hanya_bisa_menilai_lab_yang_ditugaskan(self):
+    def test_laboran_hanya_bisa_memeriksa_laporan_lab_yang_ditugaskan(self):
         self.matkul.laboratorium = self.test_room
         self.matkul.save(update_fields=['laboratorium'])
         tugas = TugasLaporanPraktikum.objects.create(
@@ -3249,10 +3249,10 @@ class AslebViewTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 403)
         self.test_room.laboran_akun.add(self.pengguna)
         self.assertEqual(self.client.get(url).status_code, 200)
-        self.assertEqual(self.client.post(url, {'nilai': '85', 'catatan_asisten': 'Baik'}).status_code, 302)
+        self.assertEqual(self.client.post(url, {'nilai': '85', 'catatan_asisten': 'Baik'}).status_code, 403)
         laporan.refresh_from_db()
-        self.assertEqual(laporan.nilai, 85)
-        self.assertEqual(laporan.diperiksa_oleh, self.pengguna)
+        self.assertIsNone(laporan.nilai)
+        self.assertIsNone(laporan.diperiksa_oleh)
 
     def test_laboran_tidak_bisa_mengubah_tugas(self):
         self.matkul.laboratorium = self.test_room
@@ -3296,6 +3296,102 @@ class AslebViewTests(TestCase):
             {'status': ProgresTugasPraktikum.GRADED},
         )
         self.assertEqual(denied.status_code, 403)
+
+    def test_papan_tugas_berpindah_dari_pengumpulan_ke_penilaian(self):
+        mahasiswa = Pengguna.objects.create(
+            nama_pengguna='Mahasiswa Papan', nim_nik='0640020997',
+            email='papan@std.trisakti.ac.id', password='rahasia123',
+            no_hp='081234567897', alamat='Jakarta', fakultas='Teknologi Industri',
+            prodi='Informatika', gender='laki_laki', role='mahasiswa',
+        )
+        peserta = PesertaPraktikum.objects.create(
+            matkul=self.matkul, pengguna=mahasiswa,
+            nim=mahasiswa.nim_nik, nama=mahasiswa.nama_pengguna,
+        )
+        self.matkul.laboratorium = self.test_room
+        self.matkul.save(update_fields=['laboratorium'])
+        self.test_room.laboran_akun.add(self.pengguna)
+        tugas = TugasLaporanPraktikum.objects.create(
+            judul='Laporan Papan Praktikum', matkul=self.matkul,
+            batas_pengumpulan=timezone.now() + timedelta(days=2),
+        )
+        session = self.client.session
+        session['pengguna_id'] = mahasiswa.pk
+        session.save()
+        board_url = reverse('asleb:laporan_kelas_detail', args=[self.matkul.pk])
+
+        response = self.client.get(board_url)
+        self.assertEqual(response.context['board_columns'][0]['items'][0]['tugas'], tugas)
+        self.assertEqual(self.client.post(
+            reverse('asleb:laporan_tugas_progress', args=[tugas.pk]),
+            {'status': ProgresTugasPraktikum.IN_PROGRESS},
+        ).status_code, 302)
+        response = self.client.get(board_url)
+        self.assertEqual(response.context['board_columns'][1]['items'][0]['tugas'], tugas)
+
+        upload_url = reverse('asleb:laporan_submit', args=[tugas.pk])
+        response = self.client.post(upload_url, {
+            'file_laporan': SimpleUploadedFile('papan.pdf', b'%PDF-1.4\n%%EOF', content_type='application/pdf'),
+        })
+        self.assertEqual(response.status_code, 302)
+        laporan = PengumpulanLaporanPraktikum.objects.get(tugas=tugas, peserta=peserta)
+        self.assertEqual(
+            ProgresTugasPraktikum.objects.get(tugas=tugas, peserta=peserta).status,
+            ProgresTugasPraktikum.IN_REVIEW,
+        )
+        response = self.client.get(board_url)
+        self.assertEqual(response.context['board_columns'][2]['items'][0]['laporan'], laporan)
+        self.assertContains(response, 'Perlu diperiksa')
+        self.assertEqual(self.client.post(upload_url, {
+            'file_laporan': SimpleUploadedFile('ulang.pdf', b'%PDF-1.4\n%%EOF', content_type='application/pdf'),
+        }).status_code, 200)
+        self.assertEqual(PengumpulanLaporanPraktikum.objects.filter(tugas=tugas, peserta=peserta).count(), 1)
+
+        session = self.client.session
+        session['pengguna_id'] = self.pengguna.pk
+        session.save()
+        response = self.client.get(board_url)
+        self.assertEqual(response.context['review_board_columns'][0]['items'][0], laporan)
+        self.assertContains(response, reverse('asleb:laporan_review', args=[laporan.pk]))
+        self.assertEqual(self.client.post(
+            reverse('asleb:laporan_review', args=[laporan.pk]), {'nilai': '85'},
+        ).status_code, 403)
+        asisten = Pengguna.objects.create(
+            nama_pengguna=self.asleb.nama, nim_nik=self.asleb.nim,
+            email='asisten-papan@std.trisakti.ac.id', password='rahasia123',
+            no_hp=self.asleb.no_hp, alamat='Jakarta', fakultas='Teknologi Industri',
+            prodi='Informatika', gender='perempuan', role='asisten_lab', is_verified=True,
+        )
+        period = PeriodeAsleb.get_for_date()
+        slot = AslabSlot.objects.create(periode=period, matkul=self.matkul, nomor=1)
+        self.asleb.periode_aktif = period
+        self.asleb.save(update_fields=['periode_aktif', 'diperbarui_pada'])
+        AslabAssignment.objects.create(
+            slot=slot, asleb=self.asleb, mulai_pada=timezone.localdate(),
+            status=AslabAssignment.STATUS_ACTIVE,
+        )
+        session = self.client.session
+        session['pengguna_id'] = asisten.pk
+        session.save()
+        response = self.client.post(
+            reverse('asleb:laporan_review', args=[laporan.pk]),
+            {'nilai': '85', 'catatan_asisten': 'Baik'},
+        )
+        self.assertEqual(response.status_code, 302)
+        session = self.client.session
+        session['pengguna_id'] = self.pengguna.pk
+        session.save()
+        response = self.client.get(board_url)
+        self.assertEqual(response.context['review_board_columns'][1]['items'][0].pk, laporan.pk)
+        self.assertEqual(response.context['review_stats']['in_review'], 0)
+        self.assertEqual(response.context['review_stats']['graded'], 1)
+
+        session = self.client.session
+        session['pengguna_id'] = mahasiswa.pk
+        session.save()
+        response = self.client.get(board_url)
+        self.assertEqual(response.context['board_columns'][3]['items'][0]['tugas'], tugas)
+        self.assertContains(response, 'Nilai 85')
 
     def test_absensi_menolak_nomor_modul_yang_sudah_pernah_diabsen_meski_absensi_lama_tanpa_relasi_modul(self):
         PendaftaranAsleb.objects.create(

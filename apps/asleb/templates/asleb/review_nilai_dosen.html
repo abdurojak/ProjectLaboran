@@ -33,7 +33,7 @@
     {% if is_asleb %}
         {% if delivery.status != 'terkirim' %}
         <form method="post" action="{% url 'asleb:submit_nilai_dosen' matkul.pk %}" class="surface-card flex flex-wrap items-center justify-between gap-4 p-5">{% csrf_token %}
-            <p class="text-sm text-slate-600">{% if ready %}Nilai lengkap dan siap diserahkan untuk pemeriksaan laboran.{% else %}Lengkapi nilai seluruh peserta pada setiap modul dahulu.{% endif %}</p>
+            <p class="text-sm text-slate-600">{% if ready %}Nilai seluruh peserta pada semua modul sudah lengkap. Serahkan satu rekap untuk pemeriksaan laboran.{% else %}Lengkapi nilai seluruh peserta pada semua modul sebelum menyerahkan rekap.{% endif %}</p>
             <button type="submit" class="btn-primary" {% if not ready %}disabled{% endif %}><i data-lucide="send" class="h-4 w-4"></i>Serahkan ke Laboran</button>
         </form>
         {% endif %}

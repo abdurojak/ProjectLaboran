@@ -1772,9 +1772,8 @@ class LaporanPraktikumListView(TemplateView):
             laporan = latest_submissions.get((tugas.pk, peserta.pk)) if peserta else None
             status = progress_map.get((tugas.pk, peserta.pk), ProgresTugasPraktikum.TODO) if peserta else ProgresTugasPraktikum.TODO
             if laporan:
-                status = (ProgresTugasPraktikum.GRADED if laporan.nilai is not None else
-                          ProgresTugasPraktikum.IN_REVIEW if laporan.status == PengumpulanLaporanPraktikum.STATUS_DIPERIKSA else
-                          ProgresTugasPraktikum.SUBMITTED)
+                status = (ProgresTugasPraktikum.GRADED if laporan.nilai is not None
+                          else ProgresTugasPraktikum.IN_REVIEW)
             participant_cards.append({
                 'tugas': tugas,
                 'peserta': peserta,
@@ -1888,9 +1887,17 @@ class LaporanPraktikumListView(TemplateView):
 
         query = self.request.GET.get('q', '').strip().lower()
         selected_status = self.request.GET.get('status', '').strip()
+        if selected_status == ProgresTugasPraktikum.SUBMITTED:
+            selected_status = ProgresTugasPraktikum.IN_REVIEW
+        status_choices = [
+            (ProgresTugasPraktikum.TODO, 'Belum dimulai'),
+            (ProgresTugasPraktikum.IN_PROGRESS, 'Dikerjakan'),
+            (ProgresTugasPraktikum.IN_REVIEW, 'Perlu diperiksa'),
+            (ProgresTugasPraktikum.GRADED, 'Selesai'),
+        ]
         board_columns = [
             {'key': key, 'label': label, 'items': []}
-            for key, label in ProgresTugasPraktikum.STATUS_CHOICES
+            for key, label in status_choices
         ]
         for group in participant_groups:
             group['items'] = [item for item in group['items'] if (
@@ -1910,23 +1917,20 @@ class LaporanPraktikumListView(TemplateView):
         for group in review_groups:
             group['laporan_list'] = [laporan for laporan in group['laporan_list'] if not selected_status or (
                 selected_status == ProgresTugasPraktikum.GRADED and laporan.nilai is not None
-                or selected_status == ProgresTugasPraktikum.IN_REVIEW and laporan.status == PengumpulanLaporanPraktikum.STATUS_DIPERIKSA
-                or selected_status == ProgresTugasPraktikum.SUBMITTED and laporan.nilai is None and laporan.status != PengumpulanLaporanPraktikum.STATUS_DIPERIKSA
+                or selected_status == ProgresTugasPraktikum.IN_REVIEW and laporan.nilai is None
             )]
         review_board_columns = [
-            {'key': key, 'label': label, 'items': []}
-            for key, label in ProgresTugasPraktikum.STATUS_CHOICES
+            {'key': ProgresTugasPraktikum.IN_REVIEW, 'label': 'Perlu diperiksa', 'items': []},
+            {'key': ProgresTugasPraktikum.GRADED, 'label': 'Selesai', 'items': []},
         ]
         for group in review_groups:
             for laporan in group['laporan_list']:
-                status = (ProgresTugasPraktikum.GRADED if laporan.nilai is not None else
-                          ProgresTugasPraktikum.IN_REVIEW if laporan.status == PengumpulanLaporanPraktikum.STATUS_DIPERIKSA else
-                          ProgresTugasPraktikum.SUBMITTED)
+                status = (ProgresTugasPraktikum.GRADED if laporan.nilai is not None
+                          else ProgresTugasPraktikum.IN_REVIEW)
                 next(column for column in review_board_columns if column['key'] == status)['items'].append(laporan)
         review_stats = {
-            'submitted': len(review_board_columns[2]['items']),
-            'in_review': len(review_board_columns[3]['items']),
-            'graded': len(review_board_columns[4]['items']),
+            'in_review': len(review_board_columns[0]['items']),
+            'graded': len(review_board_columns[1]['items']),
         }
         review_page = Paginator(
             [laporan for group in review_groups for laporan in group['laporan_list']], 25,
@@ -1944,7 +1948,9 @@ class LaporanPraktikumListView(TemplateView):
             'classroom_cards': classroom_cards,
             'selected_classroom': selected_classroom,
             'can_create_task': pengguna.role == ASISTEN_LAB_ROLE,
-            'can_grade': pengguna.role in {LABORAN_ROLE, ASISTEN_LAB_ROLE},
+            'can_grade': pengguna.role == ASISTEN_LAB_ROLE,
+            'can_inspect': pengguna.role in {LABORAN_ROLE, ASISTEN_LAB_ROLE},
+            'is_laboran': pengguna.role == LABORAN_ROLE,
             'is_participant': peserta_qs.exists(),
             'board_columns': board_columns,
             'review_board_columns': review_board_columns,
@@ -1957,7 +1963,7 @@ class LaporanPraktikumListView(TemplateView):
             'view_mode': self.request.GET.get('tampilan', 'board'),
             'search_query': self.request.GET.get('q', '').strip(),
             'selected_status': selected_status,
-            'status_choices': ProgresTugasPraktikum.STATUS_CHOICES,
+            'status_choices': status_choices,
         })
         return context
 
@@ -2071,8 +2077,9 @@ class TugasLaporanPraktikumDetailView(DetailView):
         pengguna = getattr(request, 'current_pengguna', None)
         self.peserta = get_participant_for_task(pengguna, self.object)
         self.can_manage = can_manage_laporan(pengguna, self.object)
-        self.can_grade = can_review_laporan(pengguna, self.object)
-        if not (self.peserta or self.can_manage or self.can_grade):
+        self.can_inspect = can_review_laporan(pengguna, self.object)
+        self.can_grade = self.can_manage
+        if not (self.peserta or self.can_inspect):
             raise PermissionDenied('Anda tidak memiliki akses ke tugas ini.')
         return super().dispatch(request, *args, **kwargs)
 
@@ -2087,16 +2094,18 @@ class TugasLaporanPraktikumDetailView(DetailView):
             )
             progres = ProgresTugasPraktikum.objects.filter(tugas=self.object, peserta=self.peserta).first()
         aktivitas = self.object.aktivitas.select_related('pengguna')
-        if not (self.can_manage or self.can_grade):
+        if not self.can_inspect:
             aktivitas = aktivitas.filter(peserta=self.peserta)
         context.update({
             'peserta': self.peserta, 'laporan': laporan, 'progres': progres,
             'can_manage': self.can_manage, 'can_grade': self.can_grade,
+            'can_inspect': self.can_inspect,
+            'is_laboran': self.request.current_pengguna.role == LABORAN_ROLE,
             'aktivitas': aktivitas[:30],
             'laporan_list': (
                 PengumpulanLaporanPraktikum.objects.filter(tugas=self.object)
                 .select_related('peserta').order_by('-dikumpulkan_pada')
-                if self.can_manage or self.can_grade else []
+                if self.can_inspect else []
             ),
         })
         return context
@@ -2166,7 +2175,7 @@ class PengumpulanLaporanPraktikumCreateView(FormView):
             laporan.save()
             ProgresTugasPraktikum.objects.update_or_create(
                 tugas=self.tugas, peserta=self.peserta,
-                defaults={'status': ProgresTugasPraktikum.SUBMITTED},
+                defaults={'status': ProgresTugasPraktikum.IN_REVIEW},
             )
             AktivitasTugasPraktikum.objects.create(
                 tugas=self.tugas, peserta=self.peserta, pengguna=self.request.current_pengguna,
@@ -2212,7 +2221,14 @@ class ReviewLaporanPraktikumUpdateView(UpdateView):
             raise PermissionDenied('Anda tidak ditugaskan pada laboratorium laporan ini.')
         if self.object.status == PengumpulanLaporanPraktikum.STATUS_DIBATALKAN:
             raise PermissionDenied('Laporan yang dibatalkan tidak dapat dinilai.')
+        if request.method == 'POST' and current_pengguna.role != ASISTEN_LAB_ROLE:
+            raise PermissionDenied('Penilaian laporan dilakukan oleh Asisten Lab. Laboran memeriksa rekap nilai sebelum mengirim ke dosen.')
         return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['is_laboran'] = self.request.current_pengguna.role == LABORAN_ROLE
+        return context
 
     def form_valid(self, form):
         form.instance.status = PengumpulanLaporanPraktikum.STATUS_DINILAI
@@ -2264,6 +2280,8 @@ def start_review_laporan(request, pk):
     )
     if not can_review_laporan(getattr(request, 'current_pengguna', None), laporan.tugas):
         raise PermissionDenied('Anda tidak ditugaskan pada laboratorium laporan ini.')
+    if request.current_pengguna.role != ASISTEN_LAB_ROLE:
+        raise PermissionDenied('Koreksi laporan dilakukan oleh Asisten Lab.')
     if laporan.status == PengumpulanLaporanPraktikum.STATUS_DIBATALKAN:
         raise PermissionDenied('Laporan dibatalkan dan tidak dapat diperiksa.')
     if laporan.status != PengumpulanLaporanPraktikum.STATUS_DINILAI:

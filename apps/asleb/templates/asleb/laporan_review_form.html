@@ -89,6 +89,15 @@
             </div>
         </article>
 
+        {% if is_laboran %}
+        <aside class="surface-card h-fit space-y-4 p-6 md:p-8">
+            <p class="text-xs font-black uppercase tracking-[0.18em] text-teal-600">Pemeriksaan laboran</p>
+            <h3 class="text-xl font-black">Nilai laporan</h3>
+            <p class="text-sm text-slate-500">{% if object.nilai is not None %}Nilai dari Asisten Lab: <strong>{{ object.nilai }}</strong>{% else %}Asisten Lab belum memberi nilai laporan ini.{% endif %}</p>
+            {% if object.catatan_asisten %}<p class="text-sm text-slate-500">Catatan: {{ object.catatan_asisten }}</p>{% endif %}
+            <a class="btn-secondary gap-2" href="{% url 'asleb:review_nilai_dosen' object.tugas.matkul_id %}"><i data-lucide="mail-check" class="h-4 w-4"></i>Periksa rekap nilai</a>
+        </aside>
+        {% else %}
         <form method="post" class="surface-card h-fit space-y-5 p-6 md:p-8">
             {% csrf_token %}
             <div>
@@ -108,6 +117,7 @@
                 <a class="btn-secondary" href="{% url 'asleb:laporan_tugas_list' %}">Batal</a>
             </div>
         </form>
+        {% endif %}
     </div>
 </section>
 {% endblock %}

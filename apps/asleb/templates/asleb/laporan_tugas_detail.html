@@ -23,7 +23,7 @@
   </article>
   {% if peserta %}<article class="surface-card p-6">
     <h3 class="text-lg font-black text-slate-900">Progres saya</h3>
-    <p class="mt-2 text-sm text-slate-600">{% if progres %}{{ progres.get_status_display }}{% else %}Belum dimulai{% endif %}</p>
+    <p class="mt-2 text-sm text-slate-600">{% if laporan.nilai is not None %}Selesai{% elif laporan %}Perlu diperiksa{% elif progres.status == 'in_progress' %}Dikerjakan{% else %}Belum dimulai{% endif %}</p>
     {% if not laporan %}<div class="mt-4 flex flex-wrap gap-2">
       <form method="post" action="{% url 'asleb:laporan_tugas_progress' object.pk %}">{% csrf_token %}<input type="hidden" name="status" value="in_progress"><button class="btn-secondary" type="submit">Mulai kerjakan</button></form>
       {% if object.is_open %}<a class="btn-primary" href="{% url 'asleb:laporan_submit' object.pk %}">Kumpulkan laporan</a>{% endif %}
@@ -31,8 +31,9 @@
     {% if laporan.nilai is not None %}<p class="mt-4 font-bold">Nilai: {{ laporan.nilai }}</p>{% endif %}
     {% if laporan.catatan_asisten %}<p class="mt-2 text-sm text-slate-600">{{ laporan.catatan_asisten }}</p>{% endif %}
   </article>{% endif %}
-  {% if can_manage or can_grade %}<article class="surface-card p-6">
+  {% if can_inspect %}<article class="surface-card p-6">
     <h3 class="text-lg font-black text-slate-900">Pengumpulan mahasiswa</h3>
+    {% if is_laboran %}<a class="btn-secondary mt-3" href="{% url 'asleb:review_nilai_dosen' object.matkul_id %}">Periksa &amp; kirim rekap nilai</a>{% endif %}
     <div class="mt-4 space-y-3">{% for item in laporan_list %}<div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
       <div><p class="font-bold">{{ item.peserta.nama }}</p><p class="text-sm text-slate-500">{{ item.peserta.nim }} · {{ item.get_status_display }}</p></div>
       <div class="flex flex-wrap gap-2"><a class="btn-secondary" href="{% url 'asleb:laporan_preview' item.pk %}">Pratinjau</a>{% if can_grade and item.nilai is None and item.status != 'sedang_diperiksa' %}<form method="post" action="{% url 'asleb:laporan_start_review' item.pk %}">{% csrf_token %}<button class="btn-secondary" type="submit">Mulai review</button></form>{% endif %}{% if can_grade %}<a class="btn-primary" href="{% url 'asleb:laporan_review' item.pk %}">Nilai</a>{% endif %}</div>

@@ -9,11 +9,23 @@
         background: var(--surface-bg);
         box-shadow: var(--surface-shadow, 0 18px 46px rgba(15, 23, 42, 0.10));
     }
-    .task-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
-    .task-board-column { min-width: 0; border: 1px solid var(--border-color); border-radius: .5rem; padding: .75rem; background: var(--field-bg); }
-    .task-board-item { display: block; margin-top: .75rem; border: 1px solid var(--border-color); border-radius: .5rem; padding: .8rem; background: var(--surface-bg); color: var(--text-main); }
+    .task-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; align-items: stretch; }
+    .task-board--review { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .task-board-column { min-width: 0; min-height: 12rem; border: 1px solid var(--border-color); border-radius: .5rem; padding: .85rem; background: var(--field-bg); }
+    .task-board-heading { display: flex; align-items: center; gap: .55rem; min-height: 2rem; font-size: .875rem; font-weight: 800; color: var(--text-main); }
+    .task-board-heading::before { content: ''; width: .7rem; height: .7rem; flex: none; border: 2px solid var(--text-soft); border-radius: 50%; }
+    .task-board-column[data-status="in_progress"] .task-board-heading::before { border-color: #d97706; background: #d97706; }
+    .task-board-column[data-status="in_review"] .task-board-heading::before { border-color: #0891b2; background: #0891b2; }
+    .task-board-column[data-status="graded"] .task-board-heading::before { border-color: #059669; background: #059669; }
+    .task-board-count { margin-left: auto; min-width: 1.6rem; border-radius: .35rem; padding: .1rem .35rem; text-align: center; color: var(--text-soft); background: var(--surface-bg); }
+    .task-board-item { display: block; min-width: 0; margin-top: .75rem; border: 1px solid var(--border-color); border-radius: .5rem; padding: .8rem; background: var(--surface-bg); color: var(--text-main); transition: border-color .16s ease, transform .16s ease; }
+    .task-board-item:hover { border-color: #0891b2; transform: translateY(-2px); }
+    .task-board-item:focus-visible { outline: 2px solid #0891b2; outline-offset: 2px; }
+    .task-board-title { margin-top: .35rem; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.4; font-weight: 800; }
+    .task-board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .7rem; color: var(--text-soft); font-size: .75rem; }
+    .task-board-empty { margin: 2.5rem 0; text-align: center; color: var(--text-soft); font-size: .8rem; }
     @media (max-width: 1100px) { .task-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 767px) { .task-board { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 767px) { .task-board, .task-board--review { grid-template-columns: minmax(0, 1fr); } .task-board-column { min-height: 7rem; } }
 
     .laporan-classroom-heading {
         display: flex;
@@ -364,22 +376,12 @@
         <button class="btn-secondary" type="submit">Terapkan</button>
     </form>
 
-    {% if can_grade %}<div class="grid gap-3 sm:grid-cols-3" aria-label="Ringkasan penilaian">
-      <div class="rounded-lg border border-slate-200 p-4"><p class="text-sm text-slate-500">Menunggu penilaian</p><strong class="text-2xl">{{ review_stats.submitted }}</strong></div>
-      <div class="rounded-lg border border-slate-200 p-4"><p class="text-sm text-slate-500">Sedang diperiksa</p><strong class="text-2xl">{{ review_stats.in_review }}</strong></div>
-      <div class="rounded-lg border border-slate-200 p-4"><p class="text-sm text-slate-500">Sudah dinilai</p><strong class="text-2xl">{{ review_stats.graded }}</strong></div>
+    {% if can_inspect %}<div class="grid gap-3 sm:grid-cols-2" aria-label="Ringkasan penilaian">
+      <div class="rounded-lg border border-slate-200 p-4"><p class="text-sm text-slate-500">Perlu diperiksa</p><strong class="text-2xl">{{ review_stats.in_review }}</strong></div>
+      <div class="rounded-lg border border-slate-200 p-4"><p class="text-sm text-slate-500">Selesai</p><strong class="text-2xl">{{ review_stats.graded }}</strong></div>
     </div>{% endif %}
 
-    {% if is_participant and view_mode != 'list' %}<div class="task-board" aria-label="Papan progres tugas">
-      {% for column in board_columns %}<section class="task-board-column"><h3 class="text-sm font-black">{{ column.label }} <span class="text-slate-500">{{ column.items|length }}</span></h3>
-        {% for item in column.items %}<a class="task-board-item" href="{% url 'asleb:laporan_tugas_detail' item.tugas.pk %}"><p class="text-xs text-slate-500">{{ item.tugas.kode_tugas }} · {{ item.tugas.matkul.kelas }}</p><p class="mt-1 font-bold">{{ item.tugas.judul }}</p><p class="mt-2 text-xs text-slate-500">{{ item.tugas.batas_pengumpulan|date:"d M Y H:i" }}</p></a>{% endfor %}
-      </section>{% endfor %}
-    </div>{% endif %}
-    {% if review_groups and view_mode != 'list' %}<div class="task-board" aria-label="Papan pengumpulan mahasiswa">
-      {% for column in review_board_columns %}<section class="task-board-column"><h3 class="text-sm font-black">{{ column.label }} <span class="text-slate-500">{{ column.items|length }}</span></h3>
-        {% for item in column.items %}<a class="task-board-item" href="{% url 'asleb:laporan_tugas_detail' item.tugas.pk %}"><p class="text-xs text-slate-500">{{ item.tugas.kode_tugas }} · {{ item.tugas.matkul.kelas }}</p><p class="mt-1 font-bold">{{ item.tugas.judul }}</p><p class="mt-2 text-xs text-slate-500">{{ item.peserta.nama }} · {{ item.peserta.nim }}</p></a>{% endfor %}
-      </section>{% endfor %}
-    </div>{% endif %}
+    {% if not selected_classroom and view_mode != 'list' %}<div class="space-y-6">{% include "asleb/partials/laporan_board.html" %}</div>{% endif %}
 
     {% if not selected_classroom %}
     <article class="laporan-classroom-board">
@@ -441,6 +443,8 @@
             </div>
         </header>
 
+        {% if view_mode != 'list' %}<div class="space-y-6 p-4 sm:p-5">{% include "asleb/partials/laporan_board.html" %}</div>{% endif %}
+        {% if view_mode == 'list' %}
         <div class="laporan-workspace-body has-two-columns" data-classroom-columns>
         {% if participant_groups %}
         <article class="laporan-workspace-column" data-classroom-column>
@@ -496,7 +500,7 @@
         {% if review_groups %}
         <article class="laporan-workspace-column" data-classroom-column>
             <div class="laporan-workspace-column-header">
-                <p class="text-xs font-black uppercase tracking-[0.18em] text-violet-600">{% if can_grade %}Penugasan Laboran{% else %}Penugasan Asisten Lab{% endif %}</p>
+                <p class="text-xs font-black uppercase tracking-[0.18em] text-violet-600">{% if is_laboran %}Pemeriksaan Laboran{% else %}Penugasan Asisten Lab{% endif %}</p>
                 <h4 class="mt-1 text-xl font-black text-slate-900">Laporan masuk untuk diperiksa</h4>
             </div>
             <div class="grid gap-4 p-4">
@@ -531,9 +535,9 @@
                                     <td class="align-middle">
                                         <div class="flex min-w-28 flex-col gap-2">
                                             {% if can_grade and laporan.nilai is None and laporan.status != 'sedang_diperiksa' %}<form method="post" action="{% url 'asleb:laporan_start_review' laporan.pk %}">{% csrf_token %}<button class="btn-secondary" type="submit">Mulai review</button></form>{% endif %}
-                                            {% if can_grade %}<a class="inline-flex items-center justify-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-black text-violet-800 transition hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-100" href="{% url 'asleb:laporan_review' laporan.pk %}">
+                                            {% if can_inspect %}<a class="inline-flex items-center justify-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-black text-violet-800 transition hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-100" href="{% url 'asleb:laporan_review' laporan.pk %}">
                                                 <i data-lucide="clipboard-check" class="h-3.5 w-3.5"></i>
-                                                <span>Review</span>
+                                                <span>{% if is_laboran %}Periksa{% else %}Koreksi{% endif %}</span>
                                             </a>{% else %}<a class="btn-secondary" href="{% url 'asleb:laporan_preview' laporan.pk %}">Lihat</a>{% endif %}
                                         </div>
                                     </td>
@@ -554,6 +558,7 @@
         </article>
         {% endif %}
         </div>
+        {% endif %}
     </article>
     {% endif %}
     {% if review_page.paginator.num_pages > 1 %}<nav class="flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Halaman laporan">

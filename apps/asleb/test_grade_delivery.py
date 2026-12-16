@@ -66,6 +66,26 @@ class PengirimanNilaiDosenTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertFalse(PengirimanNilaiDosen.objects.exists())
 
+    def test_rekap_baru_bisa_diserahkan_setelah_semua_modul_dinilai(self):
+        modul_kedua = ModulPraktikum.objects.create(
+            matkul=self.matkul, nomor=2, judul='Lanjutan',
+            file=SimpleUploadedFile('modul-2.pdf', b'%PDF-1.4\n%%EOF', content_type='application/pdf'),
+        )
+        HasilPraktikumMahasiswa.objects.create(
+            peserta=self.peserta, modul=self.modul,
+            nilai_realtime=Decimal('80'), nilai_laporan=Decimal('90'),
+        )
+        self.login(self.asisten)
+        url = reverse('asleb:submit_nilai_dosen', args=[self.matkul.pk])
+        self.client.post(url)
+        self.assertFalse(PengirimanNilaiDosen.objects.exists())
+        HasilPraktikumMahasiswa.objects.create(
+            peserta=self.peserta, modul=modul_kedua,
+            nilai_realtime=Decimal('75'), nilai_laporan=Decimal('85'),
+        )
+        self.client.post(url)
+        self.assertEqual(PengirimanNilaiDosen.objects.count(), 1)
+
     def test_hanya_laboran_lab_terkait_dapat_mengirim_sekali(self):
         self.submit_complete()
         delivery = PengirimanNilaiDosen.objects.get()

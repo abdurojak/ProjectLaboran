@@ -1,0 +1,44 @@
+{% if participant_groups %}
+<div>
+    <h3 class="mb-3 text-base font-black">Tugas saya</h3>
+    <div class="task-board" aria-label="Papan progres tugas saya">
+        {% for column in board_columns %}
+        <section class="task-board-column" data-status="{{ column.key }}">
+            <h4 class="task-board-heading">{{ column.label }} <span class="task-board-count">{{ column.items|length }}</span></h4>
+            {% for item in column.items %}
+            <a class="task-board-item" href="{% url 'asleb:laporan_tugas_detail' item.tugas.pk %}">
+                <p class="text-xs font-semibold text-slate-500">{{ item.tugas.kode_tugas }} · {{ item.tugas.matkul.kelas }}</p>
+                <p class="task-board-title">{{ item.tugas.judul }}</p>
+                <p class="task-board-meta">{{ item.tugas.matkul.nama }}</p>
+                <p class="task-board-meta"><i data-lucide="calendar-clock" class="h-3.5 w-3.5"></i> Batas {{ item.tugas.batas_pengumpulan|date:"d M Y H:i" }}</p>
+                {% if item.laporan %}<p class="task-board-meta"><i data-lucide="file-check-2" class="h-3.5 w-3.5"></i> {% if item.laporan.nilai is not None %}Nilai {{ item.laporan.nilai }}{% else %}Terkumpul {{ item.laporan.dikumpulkan_pada|date:"d M Y H:i" }}{% endif %}</p>{% endif %}
+            </a>
+            {% empty %}<p class="task-board-empty">Belum ada tugas</p>{% endfor %}
+        </section>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% if can_inspect and review_groups %}
+<div>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-base font-black">Pengumpulan mahasiswa</h3>
+        {% if is_laboran and selected_classroom %}<a class="btn-secondary gap-2" href="{% url 'asleb:review_nilai_dosen' selected_classroom.matkul.pk %}"><i data-lucide="mail-check" class="h-4 w-4"></i>Periksa &amp; kirim nilai</a>{% endif %}
+    </div>
+    <div class="task-board task-board--review" aria-label="Papan koreksi laporan mahasiswa">
+        {% for column in review_board_columns %}
+        <section class="task-board-column" data-status="{{ column.key }}">
+            <h4 class="task-board-heading">{{ column.label }} <span class="task-board-count">{{ column.items|length }}</span></h4>
+            {% for item in column.items %}
+            <a class="task-board-item" href="{% url 'asleb:laporan_review' item.pk %}">
+                <p class="text-xs font-semibold text-slate-500">{{ item.tugas.kode_tugas }} · {{ item.tugas.matkul.kelas }}</p>
+                <p class="task-board-title">{{ item.tugas.judul }}</p>
+                <p class="task-board-meta"><i data-lucide="user-round" class="h-3.5 w-3.5"></i> {{ item.peserta.nama }} · {{ item.peserta.nim }}</p>
+                <p class="task-board-meta"><i data-lucide="clock-3" class="h-3.5 w-3.5"></i> {{ item.dikumpulkan_pada|date:"d M Y H:i" }}{% if item.nilai is not None %} · Nilai {{ item.nilai }}{% endif %}</p>
+            </a>
+            {% empty %}<p class="task-board-empty">Belum ada laporan</p>{% endfor %}
+        </section>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
