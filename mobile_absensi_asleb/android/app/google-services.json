@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1048783359161",
+    "project_id": "labhub-push",
+    "storage_bucket": "labhub-push.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1048783359161:android:ac05cb354fab951e215f68",
+        "android_client_info": {
+          "package_name": "id.ac.trisakti.labhub.mobile_absensi_asleb"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAMNYkeZ9nNW8jQVWpsM_X4AtuJpFQvToU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

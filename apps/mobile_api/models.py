@@ -28,3 +28,13 @@ class MobileSession(models.Model):
 
     def __str__(self):
         return f'{self.pengguna} - {self.dibuat_pada:%d-%m-%Y %H:%M}'
+
+
+class MobilePushDevice(models.Model):
+    session = models.OneToOneField(MobileSession, on_delete=models.CASCADE, related_name='push_device')
+    token = models.CharField(max_length=512, unique=True)
+    sound = models.CharField(max_length=16, default='default')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Push device for {self.session.pengguna_id}'

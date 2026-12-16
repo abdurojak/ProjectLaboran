@@ -7,6 +7,7 @@ import '../providers/attendance_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_notification_provider.dart';
 import '../services/chat_notifications.dart';
+import '../services/chat_push_service.dart';
 import 'dashboard_screen.dart';
 import 'history_screen.dart';
 import 'laboran_dashboard_screen.dart';
@@ -31,6 +32,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int? lastUnreadCount;
   int lastMessageId = 0;
   bool chatStatusBusy = false;
+  ChatPushService? chatPush;
 
   @override
   void initState() {
@@ -38,6 +40,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     ChatNotifications.onOpenChat = _openChat;
     ChatNotifications.requestPermission().catchError((_) {});
+    chatPush = ChatPushService(
+      context.read<AttendanceProvider>().api,
+      context.read<ChatNotificationProvider>(),
+      _openChat,
+    );
+    chatPush!.start().catchError((_) {});
     Future.microtask(_checkChatStatus);
     chatStatusTimer = Timer.periodic(
       const Duration(seconds: 8),
@@ -48,6 +56,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     chatStatusTimer?.cancel();
+    chatPush?.dispose();
     ChatNotifications.onOpenChat = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -75,14 +84,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       if (lastUnreadCount != null && latestId > lastMessageId) {
         lastMessageId = latestId;
         final sender = result['latest_sender'] as String? ?? 'pengguna';
-        try {
-          await ChatNotifications.showMessage(
-            id: latestId,
-            sender: sender,
-            sound: context.read<ChatNotificationProvider>().sound,
-          );
-        } catch (_) {
-          // The in-app notice still works when system notifications are denied.
+        if (!ChatPushService.configured) {
+          try {
+            await ChatNotifications.showMessage(
+              id: latestId,
+              sender: sender,
+              sound: context.read<ChatNotificationProvider>().sound,
+            );
+          } catch (_) {
+            // The in-app notice still works when system notifications are denied.
+          }
         }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

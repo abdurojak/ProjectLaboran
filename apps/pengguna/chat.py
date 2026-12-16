@@ -103,6 +103,8 @@ def create_private_message(pengguna, target, content, sticker=None):
             'sender_id': pengguna.pk,
             'icon': 'message-circle',
         }))
+        from apps.mobile_api.push import send_chat_push
+        transaction.on_commit(lambda: send_chat_push(message))
     return message, None, 201
 
 

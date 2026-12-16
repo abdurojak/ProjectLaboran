@@ -24,7 +24,7 @@ from apps.asleb.models import (
 )
 from apps.asleb.views import sync_honor_from_absensi
 from apps.barang_tertinggal.models import BarangTertinggal
-from apps.mobile_api.models import MobileSession
+from apps.mobile_api.models import MobileSession, MobilePushDevice
 from apps.mobile_api.services import validate_schedule_time
 from apps.inventaris.models import Barang, FotoInventarisBarang, InventarisBarang, Lokasi
 from apps.core.models import PercakapanBantuan, PesanBantuan
@@ -828,6 +828,31 @@ class MobileAbsensiApiTests(TestCase):
         self.assertEqual(response.data['latest_message_id'], latest.pk)
         self.assertEqual(response.data['latest_sender'], self.mahasiswa.nama_pengguna)
         self.assertLess(first.pk, latest.pk)
+
+    def test_push_device_perlu_login_dan_dihapus_saat_logout(self):
+        url = reverse('mobile_api:push_device')
+        token = 'fcm-' + 'x' * 64
+        self.assertEqual(self.client.post(url, {'token': token}, format='json').status_code, 403)
+        self.authenticate()
+        self.assertEqual(self.client.post(url, {'token': 'bad'}, format='json').status_code, 400)
+        response = self.client.post(url, {'token': token, 'sound': 'chime'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        device = MobilePushDevice.objects.get(token=token)
+        self.assertEqual(device.sound, 'chime')
+        self.assertEqual(device.session.pengguna, self.user)
+        self.assertEqual(self.client.post(reverse('mobile_api:logout')).status_code, 204)
+        self.assertFalse(MobilePushDevice.objects.filter(token=token).exists())
+
+    @override_settings(FIREBASE_SERVICE_ACCOUNT_PATH='')
+    def test_pesan_tetap_tersimpan_tanpa_kredensial_push(self):
+        self.authenticate()
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse('mobile_api:peer_chat_thread', args=[self.mahasiswa.pk]),
+                {'message': 'Halo dari APK'}, format='json',
+            )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(PesanPribadi.objects.filter(isi='Halo dari APK').exists())
 
     @patch('apps.mobile_api.views.validate_schedule_time', return_value=(True, '', 'sudah_absen'))
     def test_absensi_masuk_tanpa_lokasi_menyimpan_foto(self, _mock_time):

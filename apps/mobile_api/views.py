@@ -60,6 +60,7 @@ from apps.pengguna.chat import conversation_messages, create_private_message, ma
 from apps.pengguna.middleware import PenggunaLoginRequiredMiddleware
 
 from .authentication import has_mobile_access
+from .models import MobilePushDevice
 from .jwt_service import (
     create_token_pair,
     decode_token,
@@ -402,7 +403,32 @@ class LogoutView(APIView):
 
     def post(self, request):
         session = get_active_session(request.auth)
+        MobilePushDevice.objects.filter(session=session).delete()
         revoke_session(session)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PushDeviceView(APIView):
+    permission_classes = [IsMobileUser]
+
+    def post(self, request):
+        token = request.data.get('token')
+        sound = request.data.get('sound', 'default')
+        if not isinstance(token, str) or not 20 <= len(token) <= 512 or any(char.isspace() for char in token):
+            return api_error('Token perangkat tidak valid.', 'invalid_push_token')
+        if sound not in {'default', 'chime', 'soft', 'silent'}:
+            return api_error('Pilihan suara tidak valid.', 'invalid_push_sound')
+        session = get_active_session(request.auth)
+        with transaction.atomic():
+            MobilePushDevice.objects.filter(token=token).exclude(session=session).delete()
+            MobilePushDevice.objects.update_or_create(
+                session=session, defaults={'token': token, 'sound': sound},
+            )
+        return Response({'ok': True})
+
+    def delete(self, request):
+        session = get_active_session(request.auth)
+        MobilePushDevice.objects.filter(session=session).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

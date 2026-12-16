@@ -175,6 +175,14 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> profile() => _getMap('profile/');
+
+  Future<void> registerPushDevice(String token, String sound) async {
+    await dio.post('push/device/', data: {'token': token, 'sound': sound});
+  }
+
+  Future<void> unregisterPushDevice() async {
+    await dio.delete('push/device/');
+  }
   Future<Map<String, dynamic>> studentQr() => _getMap('mahasiswa/qr/');
   Future<Map<String, dynamic>> aslabQrModules() => _getMap('aslab/qr/modules/');
 

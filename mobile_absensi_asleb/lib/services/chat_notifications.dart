@@ -20,11 +20,38 @@ class ChatNotifications {
 
   static Future<void> requestPermission() async {
     await initialize();
+    await configureChannels();
     await plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >()
         ?.requestNotificationsPermission();
+  }
+
+  static Future<void> configureChannels() async {
+    await initialize();
+    final android = plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    for (final sound in ChatNotificationSound.values) {
+      final channel = switch (sound) {
+        ChatNotificationSound.defaultSound => 'chat_default_v1',
+        ChatNotificationSound.chime => 'chat_chime_v1',
+        ChatNotificationSound.soft => 'chat_soft_v1',
+        ChatNotificationSound.silent => 'chat_silent_v1',
+      };
+      await android?.createNotificationChannel(AndroidNotificationChannel(
+        channel,
+        'Chat - ${sound.label}',
+        description: 'Pesan antar pengguna LabHub',
+        importance: Importance.high,
+        playSound: sound != ChatNotificationSound.silent,
+        sound: switch (sound) {
+          ChatNotificationSound.chime => const RawResourceAndroidNotificationSound('labhub_chime'),
+          ChatNotificationSound.soft => const RawResourceAndroidNotificationSound('labhub_soft'),
+          _ => null,
+        },
+      ));
+    }
   }
 
   static Future<void> showMessage({
