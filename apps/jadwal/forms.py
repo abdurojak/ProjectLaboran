@@ -166,6 +166,9 @@ class JadwalPraktikumForm(forms.ModelForm):
         instance.mata_kuliah = str(matkul)
         instance.kelas = matkul.kelas
         instance.pengampu = matkul.dosen
+        if not instance.pk and not instance.periode_id:
+            from apps.pendaftaran_asleb.models import PeriodeAsleb
+            instance.periode = PeriodeAsleb.get_for_date()
 
         if commit:
             instance.save()

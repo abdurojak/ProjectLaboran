@@ -456,8 +456,10 @@ class IzinAbsensiManualAsleb(models.Model):
     asleb = models.ForeignKey(Asleb, on_delete=models.CASCADE, related_name='izin_absensi_manual')
     jadwal = models.ForeignKey(
         'jadwal.JadwalPraktikum',
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
         related_name='izin_absensi_manual_asleb',
+        blank=True,
+        null=True,
     )
     tanggal_praktikum = models.DateField()
     berlaku_sampai = models.DateTimeField()
@@ -478,7 +480,7 @@ class IzinAbsensiManualAsleb(models.Model):
 
     @property
     def aktif(self):
-        return not self.digunakan_pada and not self.dibatalkan_pada and self.berlaku_sampai > timezone.now()
+        return bool(self.jadwal_id) and not self.digunakan_pada and not self.dibatalkan_pada and self.berlaku_sampai > timezone.now()
 
     def __str__(self):
         return f'Izin susulan {self.asleb.nama} - {self.tanggal_praktikum:%d-%m-%Y}'
@@ -1031,7 +1033,10 @@ class LogAktivitasPraktikum(models.Model):
 
 class PengingatAbsensiAsleb(models.Model):
     asleb = models.ForeignKey(Asleb, on_delete=models.CASCADE, related_name='pengingat_absensi')
-    jadwal = models.ForeignKey('jadwal.JadwalPraktikum', on_delete=models.CASCADE, related_name='pengingat_absensi_asleb')
+    jadwal = models.ForeignKey(
+        'jadwal.JadwalPraktikum', on_delete=models.SET_NULL,
+        related_name='pengingat_absensi_asleb', blank=True, null=True,
+    )
     tanggal = models.DateField()
     tahap = models.PositiveSmallIntegerField()
     dikirim_pada = models.DateTimeField(auto_now_add=True)
@@ -1069,3 +1074,24 @@ class PengirimanNilaiDosen(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['matkul', 'periode'], name='unique_pengiriman_nilai_per_periode')]
         ordering = ['-diserahkan_pada']
+
+
+class ArsipRekapNilaiPraktikum(models.Model):
+    matkul = models.ForeignKey(
+        'pendaftaran_asleb.MataKuliahAsleb', on_delete=models.PROTECT,
+        related_name='arsip_rekap_nilai',
+    )
+    periode = models.ForeignKey(
+        'pendaftaran_asleb.PeriodeAsleb', on_delete=models.PROTECT,
+        related_name='arsip_rekap_nilai',
+    )
+    rows = models.JSONField()
+    jumlah_mahasiswa = models.PositiveIntegerField(default=0)
+    nilai_terisi = models.PositiveIntegerField(default=0)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-periode__mulai', 'matkul__nama', 'matkul__kelas']
+        constraints = [
+            models.UniqueConstraint(fields=['matkul', 'periode'], name='unique_arsip_rekap_nilai_per_periode'),
+        ]

@@ -1,0 +1,82 @@
+from django.db.models import Q
+
+from apps.pendaftaran_asleb.models import MataKuliahAsleb, PeriodeAsleb
+
+from .models import ArsipRekapNilaiPraktikum, Asleb, HasilPraktikumMahasiswa
+
+
+def exclude_archived_grades(queryset, matkul_ids):
+    archived = ArsipRekapNilaiPraktikum.objects.filter(
+        matkul_id__in=matkul_ids,
+    ).select_related('periode', 'matkul')
+    excluded = Q()
+    for item in archived:
+        excluded |= Q(
+            tanggal_praktikum__range=(item.periode.mulai, item.periode.selesai),
+        ) & (
+            Q(modul__matkul_id=item.matkul_id)
+            | Q(peserta__matkul_id=item.matkul_id)
+            | Q(matkul_label=str(item.matkul))
+        )
+    return queryset.exclude(excluded) if excluded else queryset
+
+
+def archive_grade_recaps(period_course_ids):
+    from .views import build_rekap_nilai_excel_rows, build_rekap_nilai_matkul
+
+    for period_id, matkul_id in sorted(period_course_ids):
+        if ArsipRekapNilaiPraktikum.objects.filter(periode_id=period_id, matkul_id=matkul_id).exists():
+            continue
+        period = PeriodeAsleb.objects.get(pk=period_id)
+        matkul = MataKuliahAsleb.objects.get(pk=matkul_id)
+        hasil = list(
+            HasilPraktikumMahasiswa.objects.select_related('peserta', 'modul')
+            .filter(
+                Q(modul__matkul_id=matkul_id) | Q(peserta__matkul_id=matkul_id)
+                | Q(matkul_label=str(matkul)),
+                tanggal_praktikum__range=(period.mulai, period.selesai),
+            )
+            .filter(Q(nilai__isnull=False) | Q(nilai_realtime__isnull=False) | Q(nilai_laporan__isnull=False))
+        )
+        if not hasil:
+            continue
+        rekap = build_rekap_nilai_matkul(matkul, hasil, include_active_participants=False)
+        ArsipRekapNilaiPraktikum.objects.get_or_create(
+            periode=period,
+            matkul=matkul,
+            defaults={
+                'rows': build_rekap_nilai_excel_rows(matkul, rekap),
+                'jumlah_mahasiswa': rekap['total_mahasiswa'],
+                'nilai_terisi': rekap['nilai_terisi'],
+            },
+        )
+
+
+def backfill_completed_grade_recaps(today=None):
+    from django.utils import timezone
+
+    from apps.pendaftaran_asleb.models import AslabSlot, PendaftaranAsleb, RiwayatAsleb
+
+    today = today or timezone.localdate()
+    completed_ids = list(PeriodeAsleb.objects.filter(selesai__lt=today).values_list('pk', flat=True))
+    pairs = set(PendaftaranAsleb.objects.filter(
+        periode_id__in=completed_ids, matkul__isnull=False,
+    ).values_list('periode_id', 'matkul_id'))
+    pairs.update(RiwayatAsleb.objects.filter(
+        periode_id__in=completed_ids, matkul__isnull=False,
+    ).values_list('periode_id', 'matkul_id'))
+    pairs.update(AslabSlot.objects.filter(
+        periode_id__in=completed_ids,
+    ).values_list('periode_id', 'matkul_id'))
+    for asleb in Asleb.objects.filter(
+        periode_aktif_id__in=completed_ids,
+    ):
+        if asleb.matkul:
+            pairs.update(
+                (asleb.periode_aktif_id, matkul.pk)
+                for matkul in MataKuliahAsleb.objects.all()
+                if str(matkul) == asleb.matkul
+            )
+    before = ArsipRekapNilaiPraktikum.objects.count()
+    archive_grade_recaps(pairs)
+    return ArsipRekapNilaiPraktikum.objects.count() - before

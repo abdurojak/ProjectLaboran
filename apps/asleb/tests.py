@@ -1669,7 +1669,30 @@ class AslebViewTests(TestCase):
     def test_detail_aslab_tanpa_tanda_tangan_menampilkan_status_kosong(self):
         response = self.client.get(reverse('asleb:asleb_detail', args=[self.asleb.pk]))
 
-        self.assertContains(response, 'Tanda tangan pendaftaran belum tersedia.')
+        self.assertContains(response, 'Berkas pendaftaran belum tersedia.')
+
+    def test_detail_aslab_menampilkan_seluruh_berkas_pendaftaran_miliknya(self):
+        registration = PendaftaranAsleb.objects.create(
+            nama=self.asleb.nama, nim=self.asleb.nim, no_hp=self.asleb.no_hp,
+            program_studi=self.asleb.program_studi, semester=self.asleb.semester,
+            matkul=self.matkul, status='digenerate',
+            cv=self.make_camera_photo('cv-aslab.png'),
+            transkrip=self.make_camera_photo('transkrip-aslab.png'),
+            tanda_tangan=self.make_camera_photo('ttd-aslab.png'),
+        )
+        other = PendaftaranAsleb.objects.create(
+            nama='Pendaftar Lain', nim='9999999', no_hp='081234567899',
+            program_studi=self.asleb.program_studi, semester=4, matkul=self.matkul,
+            cv=self.make_camera_photo('cv-lain.png'),
+        )
+
+        response = self.client.get(reverse('asleb:asleb_detail', args=[self.asleb.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, registration.cv.url)
+        self.assertContains(response, registration.transkrip.url)
+        self.assertContains(response, registration.tanda_tangan.url)
+        self.assertNotContains(response, other.cv.url)
 
     def test_detail_aslab_menampilkan_semua_mata_kuliah_aktif(self):
         first_assignment = self.create_active_assignment()

@@ -690,6 +690,14 @@ class HasilPraktikumMahasiswaForm(forms.ModelForm):
             self.fields.pop('nilai_laporan')
 
 
+class ModulTugasSelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if value and hasattr(value, 'instance'):
+            option['attrs']['data-matkul-id'] = value.instance.matkul_id
+        return option
+
+
 class TugasLaporanPraktikumForm(forms.ModelForm):
     class Meta:
         model = TugasLaporanPraktikum
@@ -709,6 +717,7 @@ class TugasLaporanPraktikumForm(forms.ModelForm):
         ]
         widgets = {
             'deskripsi': forms.Textarea(attrs={'rows': 4}),
+            'modul': ModulTugasSelect(),
             'mulai_pengumpulan': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
             'batas_pengumpulan': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
             'format_file': forms.TextInput(attrs={'placeholder': 'pdf,doc,docx'}),
@@ -731,7 +740,14 @@ class TugasLaporanPraktikumForm(forms.ModelForm):
         self.fields['matkul'].queryset = matkul_qs
         if self.instance.pk and self.instance.pengumpulan.exists():
             self.fields['matkul'].disabled = True
-        self.fields['modul'].queryset = ModulPraktikum.objects.select_related('matkul').order_by('matkul__nama', 'matkul__kelas', 'nomor')
+        self.fields['modul'].queryset = (
+            ModulPraktikum.objects.select_related('matkul')
+            .filter(matkul__in=matkul_qs)
+            .order_by('matkul__nama', 'matkul__kelas', 'nomor')
+        )
+        self.fields['modul'].label_from_instance = (
+            lambda modul: f'{modul.matkul.nama} ({modul.matkul.kelas}) - Modul {modul.nomor}: {modul.judul}'
+        )
 
     def clean(self):
         cleaned_data = super().clean()

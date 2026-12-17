@@ -6,7 +6,6 @@ import '../providers/auth_provider.dart';
 import '../providers/chat_notification_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/chat_notifications.dart';
-import '../utils/app_theme.dart';
 import '../widgets/authenticated_network_image.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -18,6 +17,7 @@ class ProfileScreen extends StatelessWidget {
     final attendance = context.watch<AttendanceProvider>();
     final user = auth.user;
     final isLaboran = user?.role == 'laboran';
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -35,11 +35,11 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   AuthenticatedCircleAvatar(
                     radius: 48,
-                    backgroundColor: AppTheme.teal.withValues(alpha: .12),
+                    backgroundColor: colors.primaryContainer,
                     imageUrl: user?.fotoUrl,
-                    fallback: const Icon(
+                    fallback: Icon(
                       Icons.person_outline,
-                      color: AppTheme.teal,
+                      color: colors.onPrimaryContainer,
                       size: 44,
                     ),
                   ),
@@ -68,8 +68,8 @@ class ProfileScreen extends StatelessWidget {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.teal.withValues(alpha: .1),
-                      borderRadius: BorderRadius.circular(99),
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       isLaboran
@@ -77,8 +77,8 @@ class ProfileScreen extends StatelessWidget {
                           : user?.role == 'mahasiswa'
                           ? 'Mahasiswa'
                           : 'Asisten Laboratorium',
-                      style: const TextStyle(
-                        color: AppTheme.teal,
+                      style: TextStyle(
+                        color: colors.onPrimaryContainer,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -145,10 +145,7 @@ class ProfileScreen extends StatelessWidget {
               value: context.watch<ThemeProvider>().isDark,
               onChanged: (value) =>
                   context.read<ThemeProvider>().setDark(value),
-              secondary: const Icon(
-                Icons.dark_mode_outlined,
-                color: AppTheme.teal,
-              ),
+              secondary: Icon(Icons.dark_mode_outlined, color: colors.primary),
               title: const Text(
                 'Mode Gelap',
                 style: TextStyle(fontWeight: FontWeight.w900),
@@ -224,7 +221,7 @@ class _ProfileRow extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: AppTheme.teal, size: 21),
+        Icon(icon, color: Theme.of(context).colorScheme.primary, size: 21),
         const SizedBox(width: 12),
         SizedBox(
           width: 100,

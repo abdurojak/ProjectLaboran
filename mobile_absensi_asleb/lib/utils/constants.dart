@@ -1,6 +1,6 @@
 class AppConstants {
-  static const appVersion = '1.0.16';
-  static const appBuild = 17;
+  static const appVersion = '1.0.17';
+  static const appBuild = 18;
   static const apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'https://lab1.trisakti.ac.id/labhub/api/mobile/v1/',

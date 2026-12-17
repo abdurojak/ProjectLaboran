@@ -42,44 +42,63 @@ class _LaboranLoansScreenState extends State<LaboranLoansScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: state.loadLoans,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-          children: [
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'aktif', label: Text('Aktif')),
-                ButtonSegment(value: 'selesai', label: Text('Selesai')),
-                ButtonSegment(value: 'semua', label: Text('Semua')),
-              ],
-              selected: {filter},
-              onSelectionChanged: (value) =>
-                  setState(() => filter = value.first),
-            ),
-            const SizedBox(height: 18),
-            if (state.loading && state.loans.isEmpty)
-              const Padding(
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          itemCount: visible.isEmpty ? 2 : visible.length + 1,
+          separatorBuilder: (_, index) =>
+              SizedBox(height: index == 0 ? 16 : 10),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'aktif', label: Text('Aktif')),
+                        ButtonSegment(value: 'selesai', label: Text('Selesai')),
+                        ButtonSegment(value: 'semua', label: Text('Semua')),
+                      ],
+                      selected: {filter},
+                      onSelectionChanged: (value) =>
+                          setState(() => filter = value.first),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '${visible.length} peminjaman',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              );
+            }
+            if (state.loading && state.loans.isEmpty) {
+              return const Padding(
                 padding: EdgeInsets.all(50),
                 child: Center(
                   child: LabHubLoading(label: 'Memuat peminjaman...'),
                 ),
-              )
-            else if (state.error != null && state.loans.isEmpty)
-              Center(child: Text(state.error!))
-            else if (visible.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(50),
+              );
+            }
+            if (state.error != null && state.loans.isEmpty) {
+              return Center(child: Text(state.error!));
+            }
+            if (visible.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(
                   child: Text('Tidak ada peminjaman pada kategori ini.'),
                 ),
-              )
-            else
-              ...visible.map(
-                (loan) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _LoanCard(loan: loan),
-                ),
-              ),
-          ],
+              );
+            }
+            return _LoanCard(loan: visible[index - 1]);
+          },
         ),
       ),
     );
@@ -112,111 +131,116 @@ class _LoanCard extends StatelessWidget {
       value == null ? '-' : DateFormat('dd MMM yyyy', 'id_ID').format(value);
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(17),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      loan.barang,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: Theme.of(context).colorScheme.onSurface,
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final statusColor = isDark ? Color.lerp(color, Colors.white, .58)! : color;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        loan.barang,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${loan.kode} • ${loan.kodeBarang}',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 3),
+                      Text(
+                        '${loan.kode} • ${loan.kodeBarang}',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: .1),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  loan.statusDisplay,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-          const Divider(height: 28),
-          Text(
-            loan.peminjam,
-            style: const TextStyle(fontWeight: FontWeight.w900),
-          ),
-          Text(
-            loan.nim,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    loan.statusDisplay,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          if (loan.potonganSkor > 0) ...[
-            const SizedBox(height: 6),
+            const Divider(height: 24),
             Text(
-              'Skor kredit -${loan.potonganSkor} poin',
-              style: const TextStyle(color: Color(0xFFE11D48), fontWeight: FontWeight.w700),
+              loan.peminjam,
+              style: const TextStyle(fontWeight: FontWeight.w900),
             ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(
-                Icons.date_range_outlined,
-                size: 18,
-                color: AppTheme.teal,
+            Text(
+              loan.nim,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  'Dipinjam ${date(loan.tanggalPinjam)} · tanpa batas waktu',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
+            ),
+            if (loan.potonganSkor > 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Skor kredit -${loan.potonganSkor} poin',
+                style: TextStyle(
+                  color: isDark
+                      ? const Color(0xFFFDA4AF)
+                      : const Color(0xFFBE123C),
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
-          ),
-          if (actions.isNotEmpty) ...[
-            const SizedBox(height: 15),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: () => _showActions(context),
-                icon: const Icon(Icons.task_alt_outlined),
-                label: const Text('Proses Status'),
-              ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(Icons.date_range_outlined, size: 18, color: statusColor),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    'Dipinjam ${date(loan.tanggalPinjam)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: () => _showActions(context),
+                  icon: const Icon(Icons.task_alt_outlined),
+                  label: const Text('Perbarui status'),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   void _showActions(BuildContext context) {
     showModalBottomSheet<void>(
@@ -258,45 +282,60 @@ class _LoanCard extends StatelessWidget {
                     String? penaltyError;
                     final confirmed = await showDialog<int?>(
                       context: context,
-                      builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) => AlertDialog(
-                        title: const Text('Konfirmasi perubahan'),
-                        content: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('Yakin ingin mengubah status menjadi “${action.$2}”?'),
-                            if (isIncident) ...[
-                              const SizedBox(height: 16),
-                              TextField(
-                                controller: penaltyController,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: 'Potongan skor kredit',
-                                  helperText: 'Tentukan 1-100 poin untuk barang ini.',
-                                  errorText: penaltyError,
-                                ),
+                      builder: (dialogContext) => StatefulBuilder(
+                        builder: (dialogContext, setDialogState) => AlertDialog(
+                          title: const Text('Konfirmasi perubahan'),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Yakin ingin mengubah status menjadi “${action.$2}”?',
                               ),
+                              if (isIncident) ...[
+                                const SizedBox(height: 16),
+                                TextField(
+                                  controller: penaltyController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText: 'Potongan skor kredit',
+                                    helperText:
+                                        'Tentukan 1-100 poin untuk barang ini.',
+                                    errorText: penaltyError,
+                                  ),
+                                ),
+                              ],
                             ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialogContext),
+                              child: const Text('Batal'),
+                            ),
+                            FilledButton(
+                              onPressed: () {
+                                final points = int.tryParse(
+                                  penaltyController.text,
+                                );
+                                if (isIncident &&
+                                    (points == null ||
+                                        points < 1 ||
+                                        points > 100)) {
+                                  setDialogState(
+                                    () =>
+                                        penaltyError = 'Isi 1 sampai 100 poin.',
+                                  );
+                                  return;
+                                }
+                                Navigator.pop(
+                                  dialogContext,
+                                  isIncident ? points : 0,
+                                );
+                              },
+                              child: const Text('Ya, lanjutkan'),
+                            ),
                           ],
                         ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext),
-                            child: const Text('Batal'),
-                          ),
-                          FilledButton(
-                            onPressed: () {
-                              final points = int.tryParse(penaltyController.text);
-                              if (isIncident && (points == null || points < 1 || points > 100)) {
-                                setDialogState(() => penaltyError = 'Isi 1 sampai 100 poin.');
-                                return;
-                              }
-                              Navigator.pop(dialogContext, isIncident ? points : 0);
-                            },
-                            child: const Text('Ya, lanjutkan'),
-                          ),
-                        ],
-                      )),
+                      ),
                     );
                     penaltyController.dispose();
                     if (confirmed == null || !context.mounted) return;

@@ -30,11 +30,11 @@
         <section class="task-board-column" data-status="{{ column.key }}">
             <h4 class="task-board-heading">{{ column.label }} <span class="task-board-count">{{ column.items|length }}</span></h4>
             {% for item in column.items %}
-            <a class="task-board-item" href="{% url 'asleb:laporan_review' item.pk %}">
+            <a class="task-board-item" href="{% url 'asleb:laporan_review' item.pk %}" data-report-id="{{ item.pk }}" {% if can_grade and column.key == 'in_review' %}data-review-modal-open data-pdf-url="{% url 'asleb:laporan_preview_file' item.pk %}" data-download-url="{% url 'asleb:laporan_download' item.pk %}" data-is-pdf="{% if item.is_pdf %}true{% else %}false{% endif %}" data-file-name="{{ item.nama_file_asli|default:'File laporan' }}" data-student="{{ item.peserta.nama }}" data-student-nim="{{ item.peserta.nim }}" data-task="{{ item.tugas.judul }}"{% endif %}>
                 <p class="text-xs font-semibold text-slate-500">{{ item.tugas.kode_tugas }} · {{ item.tugas.matkul.kelas }}</p>
                 <p class="task-board-title">{{ item.tugas.judul }}</p>
                 <p class="task-board-meta"><i data-lucide="user-round" class="h-3.5 w-3.5"></i> {{ item.peserta.nama }} · {{ item.peserta.nim }}</p>
-                <p class="task-board-meta"><i data-lucide="clock-3" class="h-3.5 w-3.5"></i> {{ item.dikumpulkan_pada|date:"d M Y H:i" }}{% if item.nilai is not None %} · Nilai {{ item.nilai }}{% endif %}</p>
+                <p class="task-board-meta" data-report-score><i data-lucide="clock-3" class="h-3.5 w-3.5"></i> {{ item.dikumpulkan_pada|date:"d M Y H:i" }}{% if item.nilai is not None %} · Nilai {{ item.nilai }}{% endif %}</p>
             </a>
             {% empty %}<p class="task-board-empty">Belum ada laporan</p>{% endfor %}
         </section>

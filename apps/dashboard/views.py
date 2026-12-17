@@ -1,15 +1,16 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import TemplateView
 
 from apps.asleb.models import AbsensiAsleb, Asleb, HonorAsleb, HasilPraktikumMahasiswa, ModulPraktikum, PesertaPraktikum
@@ -30,9 +31,77 @@ from apps.core.permissions import LABORAN_ROLE, can_manage_lab_operations
 from apps.peminjaman.models import PeminjamanAlat
 from apps.peminjaman.notifications import send_peminjaman_status_notification
 from apps.peminjaman.services import update_peminjaman_status
-from apps.pendaftaran_asleb.models import MataKuliahAsleb, PendaftaranAsleb, PengaturanPendaftaranAsleb, RiwayatAsleb
+from apps.pendaftaran_asleb.models import MataKuliahAsleb, PendaftaranAsleb, PengaturanPendaftaranAsleb, PeriodeAsleb, RiwayatAsleb
 from apps.pendaftaran_asleb.services import is_registration_open
 from apps.pendaftaran_asleb.utils import get_public_registration_url
+
+
+WEEKDAY_TO_HARI = dict(enumerate(key for key, _ in JadwalPraktikum.HARI_CHOICES))
+
+
+def get_rooms_in_use(now=None):
+    local_now = timezone.localtime(now or timezone.now())
+    today = local_now.date()
+    current_time = local_now.time()
+    rooms = {}
+    period = PeriodeAsleb.objects.filter(
+        mulai__lte=today, selesai__gte=today, diakhiri_pada__isnull=True,
+    ).order_by('-mulai').first()
+
+    if period and today.weekday() in WEEKDAY_TO_HARI:
+        schedules = JadwalPraktikum.objects.select_related('ruangan', 'ruangan_tambahan').filter(
+            periode=period, status=JadwalPraktikum.STATUS_DITERIMA,
+            hari=WEEKDAY_TO_HARI[today.weekday()],
+            waktu_mulai__lte=current_time, waktu_selesai__gt=current_time,
+        )
+        for schedule in schedules:
+            for room in (schedule.ruangan, schedule.ruangan_tambahan):
+                if room and room.pk not in rooms:
+                    rooms[room.pk] = {
+                        'name': room.nama,
+                        'title': schedule.mata_kuliah,
+                        'kind': 'Praktikum',
+                        'ends': schedule.waktu_selesai.strftime('%H:%M'),
+                        'url': reverse('jadwal:jadwal_detail', args=[schedule.pk]),
+                        'progress': _usage_progress(today, schedule.waktu_mulai, schedule.waktu_selesai, local_now),
+                    }
+
+    bookings = KegiatanKalender.objects.select_related('ruangan').filter(
+        tanggal=today, ruangan__isnull=False, hari_libur=False,
+        waktu_mulai__lte=current_time, waktu_selesai__gt=current_time,
+    )
+    for booking in bookings:
+        if booking.ruangan_id not in rooms:
+            rooms[booking.ruangan_id] = {
+                'name': booking.ruangan.nama,
+                'title': booking.judul,
+                'kind': 'Kegiatan',
+                'ends': booking.waktu_selesai.strftime('%H:%M'),
+                'url': reverse('kalender:kegiatan_detail', args=[booking.pk]),
+                'progress': _usage_progress(today, booking.waktu_mulai, booking.waktu_selesai, local_now),
+            }
+    return sorted(rooms.values(), key=lambda item: item['name'].casefold())
+
+
+def _usage_progress(today, start, end, now):
+    start_at = timezone.make_aware(datetime.combine(today, start), timezone.get_current_timezone())
+    end_at = timezone.make_aware(datetime.combine(today, end), timezone.get_current_timezone())
+    total = (end_at - start_at).total_seconds()
+    return min(100, max(0, round((now - start_at).total_seconds() / total * 100))) if total > 0 else 0
+
+
+@require_GET
+def room_usage_status(request):
+    pengguna = getattr(request, 'current_pengguna', None)
+    if not pengguna or pengguna.role != LABORAN_ROLE:
+        return JsonResponse({'error': 'Akses ditolak.'}, status=403)
+    rooms = get_rooms_in_use()
+    response = JsonResponse({
+        'html': render_to_string('dashboard/room_usage_content.html', {'rooms_in_use': rooms}),
+        'count': len(rooms),
+    })
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 class AndroidAppView(TemplateView):
@@ -41,6 +110,7 @@ class AndroidAppView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['apk_available'] = settings.MOBILE_APK_PATH.is_file()
+        context['apk_arm64_available'] = settings.MOBILE_APK_ARM64_PATH.is_file()
         context['apk_version'] = settings.MOBILE_APK_VERSION
         return context
 
@@ -53,6 +123,21 @@ def download_android_app(request):
         apk_path.open('rb'),
         as_attachment=True,
         filename=settings.MOBILE_APK_NAME,
+        content_type='application/vnd.android.package-archive',
+    )
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+def download_android_app_arm64(request):
+    apk_path = settings.MOBILE_APK_ARM64_PATH
+    if not apk_path.is_file():
+        raise Http404('APK ARM64 belum tersedia.')
+    response = FileResponse(
+        apk_path.open('rb'),
+        as_attachment=True,
+        filename=settings.MOBILE_APK_ARM64_NAME,
         content_type='application/vnd.android.package-archive',
     )
     response['Cache-Control'] = 'private, no-store'
@@ -163,6 +248,8 @@ class DashboardView(TemplateView):
         context['is_asisten_lab_dashboard'] = is_asisten_lab
         context['is_manager_dashboard'] = bool(pengguna and pengguna.role == LABORAN_ROLE)
         context['is_super_admin_dashboard'] = bool(pengguna and pengguna.role == 'admin')
+        if context['is_manager_dashboard']:
+            context['rooms_in_use'] = get_rooms_in_use()
 
         if context['is_mahasiswa_dashboard']:
             pengaturan_pendaftaran = PengaturanPendaftaranAsleb.get_solo()

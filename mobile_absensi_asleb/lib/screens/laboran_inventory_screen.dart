@@ -18,6 +18,7 @@ class LaboranInventoryScreen extends StatefulWidget {
 }
 
 class _LaboranInventoryScreenState extends State<LaboranInventoryScreen> {
+  final searchController = TextEditingController();
   String query = '';
   String categoryFilter = '';
   @override
@@ -27,13 +28,21 @@ class _LaboranInventoryScreenState extends State<LaboranInventoryScreen> {
   }
 
   @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = context.watch<LaboranProvider>();
     final items = state.inventory
         .where(
-          (item) => (categoryFilter.isEmpty || item.category == categoryFilter) &&
+          (item) =>
+              (categoryFilter.isEmpty || item.category == categoryFilter) &&
               '${item.nama} ${item.kode} ${item.categoryLabel} ${item.locations.map((location) => location['nama']).join(' ')}'
-                  .toLowerCase().contains(query.toLowerCase()),
+                  .toLowerCase()
+                  .contains(query.toLowerCase()),
         )
         .toList();
     return Scaffold(
@@ -43,65 +52,119 @@ class _LaboranInventoryScreenState extends State<LaboranInventoryScreen> {
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: state.locations.isEmpty
-            ? null
-            : () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const _AddInventoryScreen()),
-              ),
-        icon: const Icon(Icons.add_photo_alternate_outlined),
-        label: const Text('Tambah Barang'),
-      ),
       body: RefreshIndicator(
         onRefresh: state.loadInventory,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
-          children: [
-            TextField(
-              onChanged: (value) => setState(() => query = value),
-              decoration: const InputDecoration(
-                hintText: 'Cari nama atau kode barang',
-                prefixIcon: Icon(Icons.search),
-              ),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: categoryFilter,
-              decoration: const InputDecoration(labelText: 'Kategori'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('Semua kategori')),
-                ...InventoryItem.categoryOptions.entries.map(
-                  (entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-                ),
-              ],
-              onChanged: (value) => setState(() => categoryFilter = value ?? ''),
-            ),
-            const SizedBox(height: 16),
-            if (state.loading && state.inventory.isEmpty)
-              const Padding(
+        child: ListView.separated(
+          key: const PageStorageKey('laboran-inventory-list'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          itemCount: items.isEmpty ? 2 : items.length + 1,
+          separatorBuilder: (_, index) =>
+              SizedBox(height: index == 0 ? 16 : 10),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: searchController,
+                    onChanged: (value) => setState(() => query = value),
+                    decoration: InputDecoration(
+                      hintText: 'Cari nama atau kode barang',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Hapus pencarian',
+                              onPressed: () {
+                                searchController.clear();
+                                setState(() => query = '');
+                              },
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: categoryFilter,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Kategori',
+                      prefixIcon: Icon(Icons.category_outlined),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('Semua kategori'),
+                      ),
+                      ...InventoryItem.categoryOptions.entries.map(
+                        (entry) => DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(
+                            entry.value,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => categoryFilter = value ?? ''),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${items.length} barang',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        onPressed: state.locations.isEmpty
+                            ? null
+                            : () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const _AddInventoryScreen(),
+                                ),
+                              ),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Tambah Barang'),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            }
+            if (state.loading && state.inventory.isEmpty) {
+              return const Padding(
                 padding: EdgeInsets.all(50),
                 child: Center(
                   child: LabHubLoading(label: 'Memuat inventaris...'),
                 ),
-              )
-            else if (state.error != null && state.inventory.isEmpty)
-              Center(child: Text(state.error!))
-            else if (items.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(50),
-                  child: Text('Belum ada barang yang sesuai.'),
-                ),
-              )
-            else
-              ...items.map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _InventoryCard(item: item),
-                ),
-              ),
-          ],
+              );
+            }
+            if (state.error != null && state.inventory.isEmpty) {
+              return Center(child: Text(state.error!));
+            }
+            if (items.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: Text('Belum ada barang yang sesuai.')),
+              );
+            }
+            return _InventoryCard(item: items[index - 1]);
+          },
         ),
       ),
     );
@@ -112,102 +175,113 @@ class _InventoryCard extends StatelessWidget {
   const _InventoryCard({required this.item});
   final InventoryItem item;
   @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => _InventoryDetailScreen(initialItem: item),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => _InventoryDetailScreen(initialItem: item),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 96,
+                  height: 104,
+                  child: item.photoUrl == null
+                      ? ColoredBox(
+                          color: colors.surfaceContainerHigh,
+                          child: Icon(
+                            Icons.inventory_2_outlined,
+                            color: colors.primary,
+                            size: 34,
+                          ),
+                        )
+                      : AuthenticatedNetworkImage(
+                          item.photoUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.broken_image_outlined,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.nama,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              height: 1.2,
+                              fontWeight: FontWeight.w800,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.kode,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      item.categoryLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _Chip('${item.tersedia} tersedia', AppTheme.teal),
+                        _Chip('${item.dipinjam} dipinjam', AppTheme.amber),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 104,
-            height: 118,
-            child: item.photoUrl == null
-                ? Container(
-                    color: const Color(0xFFE4F2F1),
-                    child: const Icon(
-                      Icons.inventory_2_outlined,
-                      color: AppTheme.teal,
-                      size: 38,
-                    ),
-                  )
-                : AuthenticatedNetworkImage(
-                    item.photoUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) =>
-                        const Icon(Icons.broken_image_outlined),
-                  ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.nama,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    item.kode,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _Chip('${item.tersedia} tersedia', AppTheme.teal),
-                      _Chip(item.categoryLabel, const Color(0xFF2563EB)),
-                      _Chip('${item.dipinjam} dipinjam', AppTheme.amber),
-                      if (item.photoUrls.length > 1)
-                        _Chip(
-                          '${item.photoUrls.length} foto',
-                          const Color(0xFF2563EB),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Row(
-                    children: [
-                      Text(
-                        'Lihat detail',
-                        style: TextStyle(
-                          color: AppTheme.teal,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      SizedBox(width: 3),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 15,
-                        color: AppTheme.teal,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class _InventoryDetailScreen extends StatefulWidget {
@@ -348,20 +422,34 @@ class _InventoryDetailScreenState extends State<_InventoryDetailScreen> {
                         .map((location) => location['nama'])
                         .join(', '),
             ),
-            ...item.locations.where((location) => location['foto_url'] != null).map(
-              (location) => Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Foto lokasi: ${location['nama']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  ClipRRect(borderRadius: BorderRadius.circular(8), child: AuthenticatedNetworkImage(
-                    location['foto_url'] as String, fit: BoxFit.cover, height: 180, width: double.infinity,
-                  )),
-                  if ((location['petunjuk'] as String? ?? '').isNotEmpty)
-                    Text(location['petunjuk'] as String),
-                ]),
-              ),
-            ),
+            ...item.locations
+                .where((location) => location['foto_url'] != null)
+                .map(
+                  (location) => Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Foto lokasi: ${location['nama']}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: AuthenticatedNetworkImage(
+                            location['foto_url'] as String,
+                            fit: BoxFit.cover,
+                            height: 180,
+                            width: double.infinity,
+                          ),
+                        ),
+                        if ((location['petunjuk'] as String? ?? '').isNotEmpty)
+                          Text(location['petunjuk'] as String),
+                      ],
+                    ),
+                  ),
+                ),
             const SizedBox(height: 12),
             _DetailSection(
               icon: Icons.notes_rounded,
@@ -488,9 +576,16 @@ class _EditInventoryScreenState extends State<_EditInventoryScreen> {
                 DropdownButtonFormField<String>(
                   initialValue: category,
                   decoration: const InputDecoration(labelText: 'Kategori'),
-                  items: InventoryItem.categoryOptions.entries.map((entry) =>
-                    DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
-                  onChanged: (value) => setState(() => category = value ?? 'lainnya'),
+                  items: InventoryItem.categoryOptions.entries
+                      .map(
+                        (entry) => DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) =>
+                      setState(() => category = value ?? 'lainnya'),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
@@ -666,17 +761,25 @@ class _Chip extends StatelessWidget {
   final String label;
   final Color color;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .1),
-      borderRadius: BorderRadius.circular(99),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w900),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = isDark ? Color.lerp(color, Colors.white, .62)! : color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: foreground.withValues(alpha: isDark ? .14 : .1),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
 }
 
 class _AddInventoryScreen extends StatefulWidget {
@@ -843,10 +946,17 @@ class _AddInventoryScreenState extends State<_AddInventoryScreen> {
             DropdownButtonFormField<String>(
               initialValue: category,
               decoration: const InputDecoration(labelText: 'Kategori barang'),
-              items: InventoryItem.categoryOptions.entries.map((entry) =>
-                DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
+              items: InventoryItem.categoryOptions.entries
+                  .map(
+                    (entry) => DropdownMenuItem(
+                      value: entry.key,
+                      child: Text(entry.value),
+                    ),
+                  )
+                  .toList(),
               onChanged: (value) => setState(() => category = value),
-              validator: (value) => value == null ? 'Pilih kategori barang.' : null,
+              validator: (value) =>
+                  value == null ? 'Pilih kategori barang.' : null,
             ),
             const SizedBox(height: 14),
             TextFormField(

@@ -122,15 +122,20 @@ class _LaboranLostItemScreenState extends State<LaboranLostItemScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Input Barang Hilang',
+          'Catat Barang Tertinggal',
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
       ),
       body: Form(
         key: formKey,
         child: ListView(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
+            const Text(
+              'Informasi barang',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: name,
               decoration: const InputDecoration(labelText: 'Nama barang'),
@@ -151,7 +156,12 @@ class _LaboranLostItemScreenState extends State<LaboranLostItemScreen> {
                   ? 'Jumlah minimal 1.'
                   : null,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 20),
+            const Text(
+              'Penemuan',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: location,
               decoration: const InputDecoration(labelText: 'Lokasi ditemukan'),
@@ -170,7 +180,12 @@ class _LaboranLostItemScreenState extends State<LaboranLostItemScreen> {
               subtitle: Text(DateFormat('dd/MM/yyyy').format(foundDate)),
               onTap: chooseDate,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 20),
+            const Text(
+              'Pemilik',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: ownerName,
               decoration: const InputDecoration(
@@ -184,7 +199,12 @@ class _LaboranLostItemScreenState extends State<LaboranLostItemScreen> {
                 labelText: 'NIM pemilik (opsional)',
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
+            const Text(
+              'Foto',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
             if (photo != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),

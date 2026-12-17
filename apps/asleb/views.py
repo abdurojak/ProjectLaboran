@@ -60,6 +60,7 @@ from .forms import (
 from .models import (
     AbsensiAsleb,
     AbsensiMasukAsleb,
+    ArsipRekapNilaiPraktikum,
     AktivitasTugasPraktikum,
     Asleb,
     HasilPraktikumMahasiswa,
@@ -75,6 +76,7 @@ from .models import (
     TugasLaporanPraktikum,
 )
 from .notifications import send_honor_paid_email
+from .grade_archive import exclude_archived_grades
 from .services import (
     get_active_asleb_matkul_ids,
     get_asleb_schedule_queryset,
@@ -96,6 +98,7 @@ def get_active_manual_attendance_permission(asleb):
         IzinAbsensiManualAsleb.objects
         .filter(
             asleb=asleb,
+            jadwal__isnull=False,
             digunakan_pada__isnull=True,
             dibatalkan_pada__isnull=True,
             berlaku_sampai__gt=timezone.now(),
@@ -277,14 +280,17 @@ class AslebDetailView(LabOperationsRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['has_operational_history'] = asleb_has_operational_history(self.object)
-        signatures = PendaftaranAsleb.objects.filter(
+        registrations = list(PendaftaranAsleb.objects.filter(
             nim=self.object.nim,
-            status__in=['diterima', 'digenerate'],
-        ).exclude(tanda_tangan='').order_by('-tanggal_daftar', '-pk')
+        ).select_related('periode', 'matkul').order_by('-tanggal_daftar', '-pk'))
+        context['registration_documents'] = registrations
+        signatures = [registration for registration in registrations
+                      if registration.status in {'diterima', 'digenerate'} and registration.tanda_tangan]
         context['registration_signature'] = (
-            signatures.filter(periode=self.object.periode_aktif).first()
+            next((registration for registration in signatures
+                  if registration.periode_id == self.object.periode_aktif_id), None)
             if self.object.periode_aktif_id else None
-        ) or signatures.first()
+        ) or (signatures[0] if signatures else None)
         return context
 
 
@@ -930,6 +936,7 @@ class AbsensiAslebListView(ListView):
         if can_manage_lab_operations(pengguna):
             context['manual_permission_asleb_list'] = Asleb.objects.filter(status='aktif').order_by('nama')
             context['active_manual_permissions'] = IzinAbsensiManualAsleb.objects.filter(
+                jadwal__isnull=False,
                 digunakan_pada__isnull=True,
                 dibatalkan_pada__isnull=True,
                 berlaku_sampai__gt=timezone.now(),
@@ -1630,12 +1637,13 @@ class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
     def attach_participant_summaries(self, peserta_list):
         if not peserta_list:
             return
+        nilai_queryset = exclude_archived_grades(
+            HasilPraktikumMahasiswa.objects.filter(peserta__in=peserta_list, nilai__isnull=False),
+            {item.matkul_id for item in peserta_list},
+        )
         nilai_summary = {
             item['peserta_id']: item
-            for item in HasilPraktikumMahasiswa.objects.filter(
-                peserta__in=peserta_list,
-                nilai__isnull=False,
-            ).values('peserta_id').annotate(
+            for item in nilai_queryset.values('peserta_id').annotate(
                 rata_rata=Avg('nilai'),
                 jumlah_nilai=Count('id'),
             )
@@ -1686,12 +1694,13 @@ class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
             selected_matkul = matkul_list[0]
         peserta_list = selected_matkul.peserta_modal_list if selected_matkul else []
         rekap_matkul = selected_matkul or (matkul_list[0] if matkul_list else None)
-        rekap_hasil = list(
+        rekap_hasil = list(exclude_archived_grades(
             HasilPraktikumMahasiswa.objects
-            .select_related('peserta', 'modul', 'modul__matkul')
-            .filter(modul__matkul=rekap_matkul)
-            .order_by('peserta_nama', 'peserta__nama', 'modul__nomor')
-        ) if rekap_matkul else []
+                .select_related('peserta', 'modul', 'modul__matkul')
+                .filter(modul__matkul=rekap_matkul)
+                .order_by('peserta_nama', 'peserta__nama', 'modul__nomor'),
+            [rekap_matkul.pk],
+        )) if rekap_matkul else []
         rekap_data = build_rekap_nilai_matkul(rekap_matkul, rekap_hasil) if rekap_matkul else {
             'modules': [],
             'rows': [],
@@ -1724,8 +1733,65 @@ class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
             'can_manage_peserta': any(item.can_manage_peserta for item in matkul_list),
             'is_asisten_lab': pengguna.role == ASISTEN_LAB_ROLE,
             'show_peserta_modal': self.request.GET.get('show_peserta') == '1',
+            'arsip_rekap_nilai': list(
+                accessible_grade_archives(pengguna).defer('rows')[:3]
+            ) if pengguna.role == LABORAN_ROLE else [],
+            'arsip_rekap_count': accessible_grade_archives(pengguna).count() if pengguna.role == LABORAN_ROLE else 0,
         })
         return context
+
+
+def accessible_grade_archives(pengguna):
+    return ArsipRekapNilaiPraktikum.objects.filter(
+        matkul__laboratorium__laboran_akun=pengguna,
+    ).select_related('matkul', 'periode').distinct()
+
+
+class GradeArchiveAccessMixin:
+    def dispatch(self, request, *args, **kwargs):
+        pengguna = getattr(request, 'current_pengguna', None)
+        if not pengguna or pengguna.role != LABORAN_ROLE:
+            raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
+
+
+class GradeArchiveListView(GradeArchiveAccessMixin, TemplateView):
+    template_name = 'asleb/grade_archive_list.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        pengguna = self.request.current_pengguna
+        queryset = accessible_grade_archives(pengguna).defer('rows')
+        search_query = self.request.GET.get('q', '').strip()[:100]
+        selected_periode = self.request.GET.get('periode', '').strip()
+        if search_query:
+            queryset = queryset.filter(
+                Q(matkul__nama__icontains=search_query)
+                | Q(matkul__kelas__icontains=search_query)
+            )
+        if selected_periode.isdigit() and len(selected_periode) <= 18:
+            queryset = queryset.filter(periode_id=int(selected_periode))
+        elif selected_periode:
+            selected_periode = ''
+        paginator = Paginator(queryset, 12)
+        context.update({
+            'arsip_page': paginator.get_page(self.request.GET.get('page')),
+            'arsip_count': paginator.count,
+            'search_query': search_query,
+            'selected_periode': selected_periode,
+            'periode_options': PeriodeAsleb.objects.filter(
+                arsip_rekap_nilai__matkul__laboratorium__laboran_akun=pengguna,
+            ).distinct().order_by('-mulai'),
+        })
+        return context
+
+
+class GradeArchiveDetailView(GradeArchiveAccessMixin, DetailView):
+    template_name = 'asleb/grade_archive_detail.html'
+    context_object_name = 'arsip'
+
+    def get_queryset(self):
+        return accessible_grade_archives(self.request.current_pengguna)
 
 
 class LaporanPraktikumListView(TemplateView):
@@ -1823,16 +1889,40 @@ class LaporanPraktikumListView(TemplateView):
                 review_groups[group_index[group_key]]['laporan_list'].append(laporan)
 
         classroom_card_map = {}
-        for group in participant_groups:
-            matkul = group['matkul']
+        for peserta in peserta_qs.filter(matkul__aktif=True):
+            matkul = peserta.matkul
             classroom_card_map[matkul.pk] = {
                 'matkul': matkul,
                 'anchor': f'participant-class-{matkul.pk}',
                 'roles': {'Mahasiswa'},
-                'task_ids': {item['tugas'].pk for item in group['items']},
-                'pending_count': sum(1 for item in group['items'] if not item['laporan']),
+                'task_ids': set(),
+                'pending_count': 0,
                 'report_count': 0,
             }
+        if pengguna.role == ASISTEN_LAB_ROLE:
+            for matkul in get_praktikum_matkul_queryset(pengguna):
+                card = classroom_card_map.setdefault(matkul.pk, {
+                    'matkul': matkul,
+                    'anchor': f'course-{matkul.pk}',
+                    'roles': set(),
+                    'task_ids': set(),
+                    'pending_count': 0,
+                    'report_count': 0,
+                })
+                card['roles'].add('Asisten Lab')
+        for group in participant_groups:
+            matkul = group['matkul']
+            card = classroom_card_map.setdefault(matkul.pk, {
+                'matkul': matkul,
+                'anchor': f'participant-class-{matkul.pk}',
+                'roles': set(),
+                'task_ids': set(),
+                'pending_count': 0,
+                'report_count': 0,
+            })
+            card['roles'].add('Mahasiswa')
+            card['task_ids'].update(item['tugas'].pk for item in group['items'])
+            card['pending_count'] += sum(1 for item in group['items'] if not item['laporan'])
         for group in review_groups:
             matkul = group['tugas'].matkul
             card = classroom_card_map.setdefault(matkul.pk, {
@@ -1988,6 +2078,15 @@ class TugasLaporanPraktikumCreateView(PraktikumMahasiswaAccessMixin, CreateView)
         kwargs = super().get_form_kwargs()
         kwargs['pengguna'] = self.request.current_pengguna
         return kwargs
+
+    def get_initial(self):
+        initial = super().get_initial()
+        matkul_id = self.request.GET.get('matkul', '')
+        if matkul_id.isdecimal() and get_praktikum_matkul_queryset(
+            self.request.current_pengguna
+        ).filter(pk=matkul_id).exists():
+            initial['matkul'] = matkul_id
+        return initial
 
     def form_valid(self, form):
         pengguna = self.request.current_pengguna
@@ -2231,6 +2330,7 @@ class ReviewLaporanPraktikumUpdateView(UpdateView):
         return context
 
     def form_valid(self, form):
+        is_async = self.request.headers.get('X-Requested-With') == 'XMLHttpRequest'
         form.instance.status = PengumpulanLaporanPraktikum.STATUS_DINILAI
         form.instance.diperiksa_oleh = self.request.current_pengguna
         form.instance.diperiksa_pada = timezone.now()
@@ -2260,16 +2360,29 @@ class ReviewLaporanPraktikumUpdateView(UpdateView):
             self.object.catatan_asisten or f'Laporan {self.object.tugas.judul} sudah diperbarui statusnya.',
             url=str(reverse_lazy('asleb:laporan_tugas_list')),
         )
-        if synced_result:
-            messages.success(self.request, 'Status laporan berhasil diperbarui dan nilai laporan otomatis masuk ke rekap nilai mahasiswa.')
-        else:
-            messages.success(self.request, 'Status laporan berhasil diperbarui.')
+        if not is_async:
+            if synced_result:
+                messages.success(self.request, 'Status laporan berhasil diperbarui dan nilai laporan otomatis masuk ke rekap nilai mahasiswa.')
+            else:
+                messages.success(self.request, 'Status laporan berhasil diperbarui.')
         transaction.on_commit(lambda: send_data_refresh(
             ('asisten_lab', 'mahasiswa', 'laboran'), 'practicum.report.reviewed',
             ['/asleb/laporan-praktikum/', '/asleb/praktikum-mahasiswa/'],
             related_object_id=self.object.pk, title='Penilaian laporan diperbarui',
         ))
+        if is_async:
+            return JsonResponse({
+                'id': self.object.pk,
+                'nilai': str(self.object.nilai),
+                'catatan_asisten': self.object.catatan_asisten or '',
+                'status': self.object.status,
+            })
         return response
+
+    def form_invalid(self, form):
+        if self.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'errors': form.errors.get_json_data()}, status=400)
+        return super().form_invalid(form)
 
 
 @require_POST
@@ -2744,6 +2857,23 @@ class NilaiAbsensiMahasiswaView(PraktikumMahasiswaAccessMixin, TemplateView):
         return context
 
 
+@require_GET
+def download_arsip_rekap_nilai(request, pk):
+    pengguna = getattr(request, 'current_pengguna', None)
+    if not pengguna or pengguna.role != LABORAN_ROLE:
+        raise PermissionDenied
+    arsip = get_object_or_404(
+        accessible_grade_archives(pengguna), pk=pk,
+    )
+    filename = slugify(f'rekap-nilai-{arsip.matkul.nama}-{arsip.matkul.kelas}-{arsip.periode.nama}')
+    response = HttpResponse(
+        build_simple_xlsx(arsip.rows, sheet_name='Rekap Nilai'),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}.xlsx"'
+    return response
+
+
 def export_nilai_praktikum_excel(request):
     pengguna = getattr(request, 'current_pengguna', None)
     if not pengguna or pengguna.role not in {LABORAN_ROLE, ASISTEN_LAB_ROLE}:
@@ -2771,7 +2901,7 @@ def export_nilai_praktikum_excel(request):
                 .filter(Q(modul__matkul_id=matkul_id) | Q(modul__isnull=True, matkul_label=selected_label))
                 .order_by('modul__matkul__nama', 'modul__matkul__kelas', 'modul__nomor', 'peserta_nama')
             )
-    hasil_list = list(hasil_qs)
+    hasil_list = list(exclude_archived_grades(hasil_qs, [item.pk for item in matkul_list]))
 
     zip_buffer = BytesIO()
     with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
@@ -2798,7 +2928,7 @@ def export_nilai_praktikum_excel(request):
     return response
 
 
-def build_rekap_nilai_matkul(matkul, hasil_list):
+def build_rekap_nilai_matkul(matkul, hasil_list, *, include_active_participants=True):
     if not matkul:
         return {'modules': [], 'rows': [], 'total_mahasiswa': 0, 'nilai_terisi': 0, 'nilai_target': 0, 'kelengkapan': 0}
 
@@ -2820,7 +2950,8 @@ def build_rekap_nilai_matkul(matkul, hasil_list):
             module_numbers.add(module_number)
     modules.extend(sorted(archived_modules, key=lambda item: item.nomor))
     peserta_map = {}
-    for peserta in matkul.peserta_praktikum.filter(aktif=True).order_by('nama', 'nim'):
+    active_participants = matkul.peserta_praktikum.filter(aktif=True).order_by('nama', 'nim') if include_active_participants else []
+    for peserta in active_participants:
         peserta_map[peserta.nim] = {
             'nim': peserta.nim,
             'nama': peserta.nama,

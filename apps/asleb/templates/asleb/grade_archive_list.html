@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Arsip Rekap Nilai{% endblock %}
+
+{% block content %}
+<div class="min-w-0 space-y-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <p class="text-xs font-bold uppercase text-brand-700">Riwayat periode</p>
+            <h1 class="mt-1 text-2xl font-black text-slate-900">Arsip Rekap Nilai</h1>
+            <p class="mt-1 text-sm text-slate-500">{{ arsip_count }} rekap ditemukan</p>
+        </div>
+        <a class="btn-secondary gap-2" href="{% url 'asleb:praktikum_mahasiswa_list' %}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke nilai</a>
+    </div>
+
+    <form class="surface-card grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,240px)_auto] md:items-end" method="get">
+        <div class="min-w-0">
+            <label for="arsip-search">Cari mata kuliah atau kelas</label>
+            <input id="arsip-search" type="search" name="q" value="{{ search_query }}" placeholder="Cari arsip" autocomplete="off">
+        </div>
+        <div class="min-w-0">
+            <label for="arsip-periode">Periode</label>
+            <select id="arsip-periode" name="periode">
+                <option value="">Semua periode</option>
+                {% for periode in periode_options %}<option value="{{ periode.pk }}" {% if selected_periode == periode.pk|stringformat:"s" %}selected{% endif %}>{{ periode.nama }}</option>{% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary gap-2"><i data-lucide="search" class="h-4 w-4"></i>Cari</button>
+    </form>
+
+    <section class="surface-card min-w-0 overflow-hidden" aria-label="Daftar arsip rekap nilai">
+        {% if arsip_page.object_list %}
+        <div class="divide-y divide-slate-200 px-4 md:px-6">
+            {% for arsip in arsip_page %}
+            <a class="flex min-w-0 items-center justify-between gap-4 py-4 hover:text-brand-700" href="{% url 'asleb:praktikum_nilai_arsip_detail' arsip.pk %}">
+                <span class="min-w-0">
+                    <span class="block font-bold text-slate-900">{{ arsip.matkul.nama }} · {{ arsip.matkul.kelas }}</span>
+                    <span class="mt-1 block text-sm text-slate-500">{{ arsip.periode.nama }} · {{ arsip.jumlah_mahasiswa }} mahasiswa · {{ arsip.nilai_terisi }} nilai terisi</span>
+                </span>
+                <i data-lucide="chevron-right" class="h-4 w-4 shrink-0 text-brand-700"></i>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="p-6 text-sm text-slate-500">Tidak ada arsip yang cocok.</p>
+        {% endif %}
+    </section>
+
+    {% if arsip_page.paginator.num_pages > 1 %}
+    <nav class="flex items-center justify-between gap-3" aria-label="Halaman arsip">
+        {% if arsip_page.has_previous %}<a class="btn-secondary gap-2" href="?q={{ search_query|urlencode }}&periode={{ selected_periode }}&page={{ arsip_page.previous_page_number }}"><i data-lucide="chevron-left" class="h-4 w-4"></i>Sebelumnya</a>{% else %}<span></span>{% endif %}
+        <span class="text-sm text-slate-500">{{ arsip_page.number }} / {{ arsip_page.paginator.num_pages }}</span>
+        {% if arsip_page.has_next %}<a class="btn-secondary gap-2" href="?q={{ search_query|urlencode }}&periode={{ selected_periode }}&page={{ arsip_page.next_page_number }}">Berikutnya<i data-lucide="chevron-right" class="h-4 w-4"></i></a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

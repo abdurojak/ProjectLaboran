@@ -1,15 +1,21 @@
 from decimal import Decimal
+from datetime import timedelta
+from io import BytesIO
+import zipfile
 
 from django.core import mail
+from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.pendaftaran_asleb.models import MataKuliahAsleb, PeriodeAsleb
+from apps.pendaftaran_asleb.services import sync_expired_asleb_periods
 from apps.pengguna.models import Pengguna
 from apps.ruangan.models import RuanganLab
 
-from .models import Asleb, HasilPraktikumMahasiswa, ModulPraktikum, PengirimanNilaiDosen, PesertaPraktikum
+from .models import ArsipRekapNilaiPraktikum, Asleb, HasilPraktikumMahasiswa, ModulPraktikum, PengirimanNilaiDosen, PesertaPraktikum
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -49,6 +55,99 @@ class PengirimanNilaiDosenTests(TestCase):
         session = self.client.session
         session['pengguna_id'] = pengguna.pk
         session.save()
+
+    def test_nilai_periode_selesai_diarsipkan_dan_hanya_laboran_lab_bisa_unduh(self):
+        self.periode.selesai = timezone.localdate() - timedelta(days=1)
+        self.periode.save(update_fields=['selesai'])
+        hasil = HasilPraktikumMahasiswa.objects.create(
+            peserta=self.peserta, modul=self.modul,
+            tanggal_praktikum=self.periode.mulai + timedelta(days=10),
+            nilai_realtime=Decimal('80'), nilai_laporan=Decimal('90'),
+        )
+
+        sync_expired_asleb_periods()
+
+        arsip = ArsipRekapNilaiPraktikum.objects.get(matkul=self.matkul, periode=self.periode)
+        self.assertEqual(arsip.jumlah_mahasiswa, 1)
+        self.assertIn('85.00', arsip.rows[1])
+        self.assertFalse(PesertaPraktikum.objects.get(pk=self.peserta.pk).aktif)
+        self.assertTrue(HasilPraktikumMahasiswa.objects.filter(pk=hasil.pk).exists())
+
+        self.login(self.laboran)
+        page = self.client.get(reverse('asleb:praktikum_mahasiswa_list'))
+        self.assertContains(page, 'Arsip Rekap Nilai')
+        self.assertContains(page, reverse('asleb:praktikum_nilai_arsip_list'))
+        self.assertEqual(page.context['rekap_rows'], [])
+        detail_url = reverse('asleb:praktikum_nilai_arsip_detail', args=[arsip.pk])
+        self.assertContains(self.client.get(detail_url), '85.00')
+        url = reverse('asleb:praktikum_nilai_arsip_download', args=[arsip.pk])
+        archived_download = self.client.get(url)
+        self.assertEqual(archived_download.status_code, 200)
+        with zipfile.ZipFile(BytesIO(archived_download.content)) as workbook:
+            self.assertIn('85.00', workbook.read('xl/worksheets/sheet1.xml').decode())
+        current_export = self.client.get(reverse('asleb:praktikum_nilai_export'), {'matkul': self.matkul.pk})
+        with zipfile.ZipFile(BytesIO(current_export.content)) as archive:
+            with zipfile.ZipFile(BytesIO(archive.read(archive.namelist()[0]))) as workbook:
+                self.assertNotIn('85.00', workbook.read('xl/worksheets/sheet1.xml').decode())
+        self.login(self.laboran_lain)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+
+        hasil.nilai_realtime = Decimal('0')
+        hasil.save()
+        sync_expired_asleb_periods()
+        arsip.refresh_from_db()
+        self.assertIn('85.00', arsip.rows[1])
+
+    def test_daftar_arsip_ringkas_bisa_dicari_dan_dibagi_halaman(self):
+        for index in range(14):
+            matkul = MataKuliahAsleb.objects.create(
+                kode=f'ARSIP-{index:02d}', nama=f'Mata Kuliah Arsip {index:02d}',
+                dosen='Dosen A', kelas=f'TIF-{index:02d}', laboratorium=self.lab,
+            )
+            ArsipRekapNilaiPraktikum.objects.create(
+                matkul=matkul, periode=self.periode, rows=[['NIM', 'Nilai'], ['06400002', '80']],
+                jumlah_mahasiswa=1, nilai_terisi=1,
+            )
+        self.login(self.laboran)
+        dashboard = self.client.get(reverse('asleb:praktikum_mahasiswa_list'))
+        self.assertEqual(dashboard.context['arsip_rekap_count'], 14)
+        self.assertEqual(len(dashboard.context['arsip_rekap_nilai']), 3)
+
+        url = reverse('asleb:praktikum_nilai_arsip_list')
+        first_page = self.client.get(url)
+        self.assertEqual(len(first_page.context['arsip_page'].object_list), 12)
+        second_page = self.client.get(url, {'page': 2})
+        self.assertEqual(len(second_page.context['arsip_page'].object_list), 2)
+        searched = self.client.get(url, {'q': 'Arsip 07'})
+        self.assertEqual(searched.context['arsip_count'], 1)
+        self.assertContains(searched, 'Mata Kuliah Arsip 07')
+        invalid_period = self.client.get(url, {'periode': '9' * 200})
+        self.assertEqual(invalid_period.context['arsip_count'], 14)
+
+        self.login(self.laboran_lain)
+        self.assertEqual(self.client.get(url).context['arsip_count'], 0)
+        self.login(self.asisten)
+        self.assertNotEqual(self.client.get(url).status_code, 200)
+
+    def test_backfill_arsip_periode_lama_tidak_menggandakan_rekap(self):
+        self.periode.selesai = timezone.localdate() - timedelta(days=1)
+        self.periode.save(update_fields=['selesai'])
+        HasilPraktikumMahasiswa.objects.create(
+            peserta=self.peserta, modul=self.modul,
+            tanggal_praktikum=self.periode.mulai + timedelta(days=10),
+            nilai_realtime=Decimal('70'), nilai_laporan=Decimal('90'),
+        )
+
+        call_command('backfill_grade_archives', verbosity=0)
+        call_command('backfill_grade_archives', verbosity=0)
+
+        self.assertEqual(ArsipRekapNilaiPraktikum.objects.filter(
+            matkul=self.matkul, periode=self.periode,
+        ).count(), 1)
+        self.assertIn('80.00', ArsipRekapNilaiPraktikum.objects.get(
+            matkul=self.matkul, periode=self.periode,
+        ).rows[1])
 
     def submit_complete(self):
         HasilPraktikumMahasiswa.objects.create(

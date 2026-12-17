@@ -15,7 +15,11 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from apps.asleb.models import Asleb, HonorAsleb, PesertaPraktikum, TugasLaporanPraktikum
+from apps.asleb.models import (
+    AbsensiAsleb, AbsensiMasukAsleb, Asleb, HonorAsleb,
+    IzinAbsensiManualAsleb, PengingatAbsensiAsleb, PesertaPraktikum,
+    TugasLaporanPraktikum,
+)
 from apps.jadwal.models import JadwalPraktikum
 from apps.pengguna.models import PengalamanPengguna, Pengguna
 from apps.ruangan.models import RuanganLab
@@ -1621,6 +1625,54 @@ class PeriodeAslebTests(TestCase):
         self.assertEqual(first.selesai, date(2026, 6, 30))
         self.assertEqual(second.nama, 'Juli - Desember 2026')
         self.assertEqual(second.selesai, date(2026, 12, 31))
+
+    def test_jadwal_periode_selesai_dihapus_tanpa_menghapus_periode_berikutnya(self):
+        old_period = PeriodeAsleb.get_for_date(date(2025, 3, 10))
+        next_period = PeriodeAsleb.get_for_date(date(2025, 9, 10))
+        room = RuanganLab.objects.create(nama='Lab Periode', kode='LAB-PERIODE')
+        old_schedule = JadwalPraktikum.objects.create(
+            periode=old_period, mata_kuliah='Matkul Lama', kelas='TIF-01',
+            ruangan=room, pengampu='Dosen', hari='senin',
+            waktu_mulai='08:00', waktu_selesai='10:00', status='diterima',
+        )
+        next_schedule = JadwalPraktikum.objects.create(
+            periode=next_period, mata_kuliah='Matkul Baru', kelas='TIF-01',
+            ruangan=room, pengampu='Dosen', hari='selasa',
+            waktu_mulai='08:00', waktu_selesai='10:00', status='diterima',
+        )
+        manager = Pengguna.objects.create(
+            nama_pengguna='Laboran Periode', nim_nik='1234509876',
+            email='laboran-periode@trisakti.ac.id', role='laboran',
+        )
+        assistant = Asleb.objects.create(
+            nama='Asleb Periode', nim='0642201999', no_hp='081200000099',
+            program_studi='Informatika', semester=4, matkul='Matkul Lama',
+            tanggal_bergabung=old_period.mulai, periode_aktif=old_period,
+        )
+        permission = IzinAbsensiManualAsleb.objects.create(
+            asleb=assistant, jadwal=old_schedule, tanggal_praktikum=date(2025, 3, 10),
+            berlaku_sampai=timezone.now() + timedelta(days=1),
+            alasan='Susulan', dibuka_oleh=manager,
+        )
+        attendance = AbsensiAsleb.objects.create(
+            asleb=assistant, periode=old_period, jadwal=old_schedule,
+            izin_manual=permission, tanggal_praktikum=date(2025, 3, 10), modul=1,
+        )
+        clockin = AbsensiMasukAsleb.objects.create(
+            asleb=assistant, periode=old_period, jadwal=old_schedule,
+            tanggal_absensi=date(2025, 3, 10), foto_absensi='arsip/foto.jpg',
+        )
+        reminder = PengingatAbsensiAsleb.objects.create(
+            asleb=assistant, jadwal=old_schedule, tanggal=date(2025, 3, 10), tahap=1,
+        )
+
+        sync_expired_asleb_periods(date(2025, 7, 1))
+
+        self.assertFalse(JadwalPraktikum.objects.filter(pk=old_schedule.pk).exists())
+        self.assertTrue(JadwalPraktikum.objects.filter(pk=next_schedule.pk).exists())
+        for record in (permission, attendance, clockin, reminder):
+            record.refresh_from_db()
+            self.assertIsNone(record.jadwal_id)
 
     def test_role_kembali_mahasiswa_setelah_periode_berakhir_dan_riwayat_tetap_ada(self):
         period = PeriodeAsleb.get_for_date(date(2025, 3, 1))

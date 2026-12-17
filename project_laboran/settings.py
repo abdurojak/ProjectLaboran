@@ -32,10 +32,12 @@ def env_path(name, default):
     return value if value.is_absolute() else BASE_DIR / value
 
 
-MOBILE_APK_NAME = 'LabHub-1.0.16.apk'
-MOBILE_APK_VERSION = '1.0.16'
+MOBILE_APK_NAME = 'LabHub-1.0.17.apk'
+MOBILE_APK_VERSION = '1.0.17'
 MOBILE_APK_MIN_BUILD = int(os.getenv('MOBILE_APK_MIN_BUILD', '9'))
 MOBILE_APK_PATH = env_path('MOBILE_APK_PATH', BASE_DIR / MOBILE_APK_NAME)
+MOBILE_APK_ARM64_NAME = 'LabHub-1.0.17-arm64.apk'
+MOBILE_APK_ARM64_PATH = env_path('MOBILE_APK_ARM64_PATH', BASE_DIR / MOBILE_APK_ARM64_NAME)
 FIREBASE_SERVICE_ACCOUNT_PATH = os.getenv('FIREBASE_SERVICE_ACCOUNT_PATH', '')
 
 

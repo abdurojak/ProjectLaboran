@@ -1,4 +1,5 @@
 from django import forms
+from django.core.files.uploadedfile import UploadedFile
 from django.forms import inlineformset_factory
 
 from .models import (
@@ -151,11 +152,14 @@ class LokasiForm(forms.ModelForm):
     class Meta:
         model = Lokasi
         fields = ['nama_lokasi', 'ukuran_lokasi', 'petunjuk_penyimpanan', 'foto']
-        widgets = {'foto': forms.FileInput(attrs={'accept': 'image/jpeg,image/png,image/webp'})}
+        widgets = {'foto': forms.FileInput(attrs={
+            'accept': 'image/jpeg,image/png,image/webp',
+            'class': 'sr-only',
+        })}
 
     def clean_foto(self):
         photo = self.cleaned_data.get('foto')
-        if photo and hasattr(photo, 'size') and photo.size > 5 * 1024 * 1024:
+        if isinstance(photo, UploadedFile) and photo.size > 5 * 1024 * 1024:
             raise forms.ValidationError('Foto lokasi maksimal 5 MB.')
         return photo
 

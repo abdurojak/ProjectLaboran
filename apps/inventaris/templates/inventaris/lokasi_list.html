@@ -37,9 +37,18 @@
                 <tbody>
                     {% for lokasi in lokasi_list %}
                     <tr class="hover:bg-slate-50/70">
-                        <td>{% if lokasi.foto %}<img src="{{ lokasi.foto.url }}" alt="{{ lokasi.nama_lokasi }}" class="h-12 w-16 rounded object-cover">{% else %}-{% endif %}</td>
+                        <td>
+                            {% if lokasi.foto %}
+                            <a href="{% url 'inventaris:lokasi_detail' lokasi.pk %}" aria-label="Lihat foto lokasi {{ lokasi.nama_lokasi }}">
+                                <img src="{{ lokasi.foto.url }}" alt="" width="64" height="48" loading="lazy" class="h-12 w-16 rounded object-cover">
+                            </a>
+                            {% else %}-{% endif %}
+                        </td>
                         <td class="font-semibold text-slate-600">{{ lokasi.kode_lokasi }}</td>
-                        <td class="font-semibold text-slate-900">{{ lokasi.nama_lokasi }}</td>
+                        <td class="font-semibold text-slate-900">
+                            {{ lokasi.nama_lokasi }}
+                            {% if lokasi.petunjuk_penyimpanan %}<p class="mt-1 text-xs font-normal text-slate-500">{{ lokasi.petunjuk_penyimpanan }}</p>{% endif %}
+                        </td>
                         <td>{{ lokasi.ukuran_lokasi|default:"-" }}</td>
                         <td>
                             <div class="flex flex-wrap gap-3 text-sm font-semibold">

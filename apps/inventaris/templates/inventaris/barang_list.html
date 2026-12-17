@@ -51,7 +51,7 @@
                     <tr class="inventory-row hover:bg-slate-50/70" data-inventory-search-item data-search="{{ barang.search_text|lower }}" data-category="{{ barang.kategori }}">
                         <td class="inventory-photo-cell" data-label="Foto">
                             {% if barang.foto %}
-                            <img src="{{ barang.foto.url }}" alt="{{ barang.nama }}" class="h-14 w-14 rounded-2xl object-cover ring-1 ring-slate-200">
+                            <img src="{{ barang.foto.url }}" alt="{{ barang.nama }}" width="56" height="56" loading="lazy" decoding="async" class="h-14 w-14 rounded-2xl object-cover ring-1 ring-slate-200">
                             {% else %}
                             <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                                 <i data-lucide="image" class="h-5 w-5"></i>
@@ -104,7 +104,7 @@
         <article class="surface-card overflow-hidden p-4" data-inventory-mobile-card data-inventory-search-item data-search="{{ barang.search_text|lower }}" data-category="{{ barang.kategori }}">
             <div class="flex min-w-0 items-center gap-3">
                 {% if barang.foto %}
-                <img src="{{ barang.foto.url }}" alt="{{ barang.nama }}" class="h-16 w-16 shrink-0 rounded-lg object-cover ring-1 ring-slate-200">
+                <img src="{{ barang.foto.url }}" alt="{{ barang.nama }}" width="64" height="64" loading="lazy" decoding="async" class="h-16 w-16 shrink-0 rounded-lg object-cover ring-1 ring-slate-200">
                 {% else %}
                 <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
                     <i data-lucide="image" class="h-5 w-5"></i>

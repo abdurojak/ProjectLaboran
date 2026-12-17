@@ -122,7 +122,21 @@
                     <tr class="hover:bg-slate-50/70">
                         <td class="font-semibold text-slate-600">{{ inventaris.kode_inventaris }}</td>
                         <td class="font-semibold text-slate-900">{{ barang.kode_barang }}</td>
-                        <td>{% if barang.lokasi %}<a class="text-brand-700 hover:underline" href="{% url 'inventaris:lokasi_detail' barang.lokasi.pk %}">{{ barang.lokasi.nama_lokasi }}</a>{% else %}-{% endif %}</td>
+                        <td>
+                            {% if barang.lokasi %}
+                            <div class="flex min-w-0 items-center gap-3">
+                                {% if barang.lokasi.foto %}
+                                <a href="{% url 'inventaris:lokasi_detail' barang.lokasi.pk %}" aria-label="Lihat foto lokasi {{ barang.lokasi.nama_lokasi }}">
+                                    <img src="{{ barang.lokasi.foto.url }}" alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded object-cover">
+                                </a>
+                                {% endif %}
+                                <div class="min-w-0">
+                                    <a class="font-semibold text-brand-700 hover:underline" href="{% url 'inventaris:lokasi_detail' barang.lokasi.pk %}">{{ barang.lokasi.nama_lokasi }}</a>
+                                    {% if barang.lokasi.petunjuk_penyimpanan %}<p class="mt-1 text-xs text-slate-500">{{ barang.lokasi.petunjuk_penyimpanan }}</p>{% endif %}
+                                </div>
+                            </div>
+                            {% else %}-{% endif %}
+                        </td>
                         <td>{{ barang.get_kondisi_display }}</td>
                         <td>
                             <span class="{% if barang.status_pinjam_key == 'dipinjam' %}bg-amber-100 text-amber-700{% elif barang.status_pinjam_key == 'rusak' %}bg-rose-100 text-rose-700{% elif barang.status_pinjam_key == 'hilang' %}bg-slate-200 text-slate-700{% else %}bg-emerald-100 text-emerald-700{% endif %} inline-flex rounded-full px-3 py-1 text-xs font-bold">

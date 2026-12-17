@@ -37,6 +37,11 @@
             color: #64748b;
         }
 
+        [data-file-upload] .file-upload-name {
+            overflow-wrap: anywhere;
+            word-break: normal;
+        }
+
         [data-file-upload] .file-upload-preview-image {
             border: 1px solid rgba(148, 163, 184, 0.28);
             box-shadow: 0 18px 44px rgba(15, 23, 42, 0.14);
@@ -84,7 +89,7 @@
             </label>
             <div class="min-w-0">
                 <div class="file-upload-title text-sm font-bold">{{ title|default:'Upload file' }}</div>
-                <p data-file-name class="file-upload-name mt-1 break-all text-sm font-semibold">
+                <p data-file-name class="file-upload-name mt-1 text-sm font-semibold">
                     {% if current_file %}{{ current_file.name }}{% else %}{{ empty_label|default:'Belum ada file dipilih' }}{% endif %}
                 </p>
             </div>

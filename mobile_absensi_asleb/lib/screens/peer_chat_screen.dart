@@ -40,8 +40,9 @@ class _PeerChatScreenState extends State<PeerChatScreen> {
 
   Future<void> _load({bool silent = false}) async {
     if (silent &&
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
+    }
     try {
       final result = await context
           .read<AttendanceProvider>()
@@ -56,11 +57,12 @@ class _PeerChatScreenState extends State<PeerChatScreen> {
         loading = false;
       });
     } on ApiException catch (exception) {
-      if (mounted && !silent)
+      if (mounted && !silent) {
         setState(() {
           error = exception.message;
           loading = false;
         });
+      }
     }
   }
 
@@ -75,7 +77,10 @@ class _PeerChatScreenState extends State<PeerChatScreen> {
         .toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Chat Pengguna'),
+        title: const Text(
+          'Chat',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
         actions: [
           IconButton(
             tooltip: 'Bantuan',
@@ -94,10 +99,19 @@ class _PeerChatScreenState extends State<PeerChatScreen> {
             child: TextField(
               controller: search,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: 'Cari pengguna',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search_rounded),
+                hintText: 'Cari pengguna',
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Hapus pencarian',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          search.clear();
+                          setState(() {});
+                        },
+                      ),
               ),
             ),
           ),
@@ -115,33 +129,59 @@ class _PeerChatScreenState extends State<PeerChatScreen> {
                 : filtered.isEmpty
                 ? const Center(child: Text('Pengguna tidak ditemukan.'))
                 : ListView.separated(
+                    padding: const EdgeInsets.only(bottom: 16),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    separatorBuilder: (_, _) =>
+                        const Divider(height: 1, indent: 72),
                     itemBuilder: (context, index) {
                       final user = filtered[index];
                       final online = user['online'] == true;
                       final unread = user['unread_count'] as int? ?? 0;
+                      final colors = Theme.of(context).colorScheme;
                       return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
                         leading: CircleAvatar(
+                          backgroundColor: colors.primaryContainer,
+                          foregroundColor: colors.onPrimaryContainer,
                           child: Text(
                             (user['name'] as String? ?? '').isEmpty
                                 ? '?'
                                 : (user['name'] as String)[0].toUpperCase(),
                           ),
                         ),
-                        title: Text(user['name'] as String? ?? ''),
-                        subtitle: Text(
-                          online
-                              ? 'Aktif di LabHub'
-                              : (user['role'] as String? ?? ''),
+                        title: Text(
+                          user['name'] as String? ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        subtitle: Row(
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 8,
+                              color: online
+                                  ? const Color(0xFF10B981)
+                                  : colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                online
+                                    ? 'Aktif di LabHub'
+                                    : (user['role'] as String? ?? ''),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                         trailing: unread > 0
                             ? Badge(label: Text('$unread'))
-                            : Icon(
-                                Icons.circle,
-                                size: 10,
-                                color: online ? Colors.green : Colors.grey,
-                              ),
+                            : const Icon(Icons.chevron_right_rounded, size: 20),
                         onTap: () async {
                           await Navigator.push(
                             context,
@@ -209,8 +249,9 @@ class _PeerChatThreadScreenState extends State<PeerChatThreadScreen> {
   Future<void> _load({bool silent = false}) async {
     if (sending) return;
     if (silent &&
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
+    }
     try {
       final result = await context
           .read<AttendanceProvider>()
@@ -235,16 +276,18 @@ class _PeerChatThreadScreenState extends State<PeerChatThreadScreen> {
         loading = false;
         error = null;
       });
-      if (changed)
+      if (changed) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
         });
+      }
     } on ApiException catch (exception) {
-      if (mounted && !silent)
+      if (mounted && !silent) {
         setState(() {
           error = exception.message;
           loading = false;
         });
+      }
     }
   }
 

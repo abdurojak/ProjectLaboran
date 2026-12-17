@@ -1,6 +1,7 @@
-from datetime import time
+from datetime import datetime, time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from django.core import mail
@@ -55,7 +56,9 @@ class DashboardViewTests(TestCase):
         self.assertContains(response, 'aria-label="Kembali ke dashboard"')
         self.assertContains(response, 'dashboard-page')
         self.assertContains(response, 'grid max-w-full min-w-0 gap-4 overflow-hidden')
-        self.assertContains(response, 'dashboard-stats-grid grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4')
+        self.assertContains(response, 'dashboard-stats-grid dashboard-manager-stats grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4')
+        self.assertContains(response, 'Halo, Lab Admin.')
+        self.assertContains(response, 'Pemakaian Ruangan')
         self.assertContains(response, 'data-realtime-region="dashboard-manager"')
         self.assertContains(response, 'dashboard-table-card')
         self.assertContains(response, 'dashboard-table-scroll')
@@ -65,21 +68,74 @@ class DashboardViewTests(TestCase):
         self.assertContains(response, 'html[data-theme="dark"] .dashboard-page .surface-card')
         self.assertContains(response, '.dashboard-page .dashboard-table-card .dashboard-table-scroll')
         self.assertContains(response, 'background: rgba(15, 23, 42, 0.24) !important;')
-        self.assertContains(response, 'background: rgba(255, 255, 255, 0.50) !important;')
-        self.assertContains(response, 'background: rgba(15, 23, 42, 0.30) !important;')
+        self.assertContains(response, 'background: rgba(255, 255, 255, 0.92) !important;')
+        self.assertContains(response, 'background: rgba(15, 23, 42, 0.86) !important;')
         self.assertContains(response, 'background-color: rgba(15, 23, 42, 0.40) !important;')
-        self.assertContains(response, 'backdrop-filter: blur(18px) saturate(1.18);')
-        self.assertContains(response, '-webkit-backdrop-filter: blur(18px) saturate(1.18);')
+        self.assertContains(response, 'height: min(40rem, 100%);')
+        self.assertNotContains(response, 'backdrop-filter: blur(18px) saturate(1.18);')
         self.assertContains(response, 'border-color: rgba(71, 85, 105, 0.40) !important;')
         self.assertContains(response, 'scrollbar-color: rgba(71, 85, 105, 0.76) rgba(15, 23, 42, 0.58);')
 
-    def test_dashboard_menampilkan_halaman_unduh_android_untuk_tiga_role(self):
+    def test_pemakaian_ruangan_hanya_hidup_saat_jadwal_periode_aktif_berlangsung(self):
+        period = PeriodeAsleb.get_for_date(timezone.localdate().replace(day=1))
+        room = RuanganLab.objects.create(nama='Lab Indikator', kode='LAB-INDIKATOR')
+        schedule = JadwalPraktikum.objects.create(
+            periode=period, mata_kuliah='Algoritma', kelas='TIF-01',
+            ruangan=room, pengampu='Dosen', hari=DashboardView.WEEKDAY_TO_HARI[period.mulai.weekday()],
+            waktu_mulai=time(8, 0), waktu_selesai=time(10, 0),
+            status=JadwalPraktikum.STATUS_DITERIMA,
+        )
+        session_date = period.mulai
+        live_time = timezone.make_aware(datetime.combine(session_date, time(9, 0)))
+        ended_time = timezone.make_aware(datetime.combine(session_date, time(10, 0)))
+        url = reverse('dashboard:room_usage_status')
+
+        with patch('apps.dashboard.views.timezone.now', return_value=live_time):
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 1)
+        self.assertIn('Lab Indikator', response.json()['html'])
+        self.assertIn(reverse('jadwal:jadwal_detail', args=[schedule.pk]), response.json()['html'])
+
+        with patch('apps.dashboard.views.timezone.now', return_value=ended_time):
+            self.assertEqual(self.client.get(url).json()['count'], 0)
+
+        period.diakhiri_pada = timezone.now()
+        period.save(update_fields=['diakhiri_pada'])
+        with patch('apps.dashboard.views.timezone.now', return_value=live_time):
+            self.assertEqual(self.client.get(url).json()['count'], 0)
+
+    def test_pemakaian_ruangan_menampilkan_booking_kalender(self):
+        room = RuanganLab.objects.create(nama='Lab Booking', kode='LAB-BOOKING')
+        today = timezone.localdate()
+        KegiatanKalender.objects.create(
+            judul='Pelatihan', tanggal=today, waktu_mulai=time(8, 0),
+            waktu_selesai=time(10, 0), ruangan=room,
+        )
+        live_time = timezone.make_aware(datetime.combine(today, time(9, 0)))
+
+        with patch('apps.dashboard.views.timezone.now', return_value=live_time):
+            response = self.client.get(reverse('dashboard:room_usage_status'))
+
+        self.assertEqual(response.json()['count'], 1)
+        self.assertIn('Lab Booking', response.json()['html'])
+
+    def test_pemakaian_ruangan_hanya_untuk_laboran(self):
+        self.pengguna.role = 'mahasiswa'
+        self.pengguna.save(update_fields=['role'])
+
+        response = self.client.get(reverse('dashboard:room_usage_status'))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_dashboard_tidak_menampilkan_tautan_detail_android(self):
         for role in ('laboran', 'asisten_lab', 'mahasiswa'):
             with self.subTest(role=role):
                 self.pengguna.role = role
                 self.pengguna.save(update_fields=['role'])
                 response = self.client.get(reverse('dashboard:home'))
-                self.assertContains(response, reverse('dashboard:android_app'))
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, 'Lihat detail aplikasi')
 
     def test_dashboard_menampilkan_versi_dan_unduhan_langsung_jika_apk_tersedia(self):
         with TemporaryDirectory() as directory:
@@ -114,6 +170,26 @@ class DashboardViewTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(b''.join(response.streaming_content), b'test-apk-public')
                 self.assertIn('no-store', response['Cache-Control'])
+
+    def test_unduhan_arm64_mengirim_apk_yang_tepat(self):
+        self.client.session.flush()
+        with TemporaryDirectory() as directory:
+            apk_path = Path(directory) / 'LabHub-arm64.apk'
+            apk_path.write_bytes(b'test-arm64-apk')
+            universal_path = Path(directory) / 'LabHub-universal.apk'
+            universal_path.write_bytes(b'test-universal-apk')
+            with override_settings(MOBILE_APK_ARM64_PATH=apk_path, MOBILE_APK_PATH=universal_path):
+                page = self.client.get(reverse('dashboard:android_app'))
+                response = self.client.get(reverse('dashboard:android_app_download_arm64'))
+                self.assertContains(page, 'Unduh APK ARM64')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response['Content-Type'], 'application/vnd.android.package-archive')
+                self.assertEqual(b''.join(response.streaming_content), b'test-arm64-apk')
+
+    def test_unduhan_arm64_tidak_tersedia_jika_file_hilang(self):
+        with override_settings(MOBILE_APK_ARM64_PATH=Path('missing-labhub-arm64.apk')):
+            response = self.client.get(reverse('dashboard:android_app_download_arm64'))
+            self.assertEqual(response.status_code, 404)
 
     def test_unduhan_android_tidak_tersedia_jika_file_hilang(self):
         with override_settings(MOBILE_APK_PATH=Path('missing-labhub.apk')):
@@ -1003,13 +1079,9 @@ class DashboardViewTests(TestCase):
 
         self.assertContains(response, 'Honor Bulan Ini')
         self.assertContains(response, date_format(timezone.localdate(), 'F Y'))
-        self.assertContains(response, 'Sebelum Potongan')
-        self.assertContains(response, 'Biaya Admin')
-        self.assertContains(response, 'Total Diterima')
-        self.assertContains(response, 'Rp 480.000')
-        self.assertContains(response, 'Rp 2.500')
-        self.assertContains(response, 'Rp 477.500')
-        self.assertContains(response, 'Bukti Pembayaran / Pendukung')
+        self.assertContains(response, 'Yang akan ditransfer')
+        self.assertContains(response, 'Tambahan bulan sebelumnya')
+        self.assertContains(response, response.context['honor_estimate_rupiah']['due'])
         self.assertNotContains(response, reverse('inventaris:barang_list'))
         self.assertNotContains(response, f'href="{reverse("asleb:asleb_list")}"')
         self.assertNotContains(response, reverse('pendaftaran_asleb:pendaftaran_list'))
@@ -1065,7 +1137,10 @@ class DashboardViewTests(TestCase):
             bulan=today.replace(day=1),
             jumlah_praktikum=2,
             total_pertemuan=4,
-            status='diproses',
+            status='dibayar',
+            tanggal_transfer=today,
+            pic_transfer='Laboran Pembayar',
+            bukti_transfer='honor_asleb/bukti_transfer/test-riwayat.pdf',
         )
         session = self.client.session
         session['pengguna_id'] = asisten.pk

@@ -24,8 +24,19 @@
     .task-board-title { margin-top: .35rem; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.4; font-weight: 800; }
     .task-board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .7rem; color: var(--text-soft); font-size: .75rem; }
     .task-board-empty { margin: 2.5rem 0; text-align: center; color: var(--text-soft); font-size: .8rem; }
+    .review-modal[hidden] { display: none; }
+    .review-modal { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 1rem; background: rgba(6, 17, 31, .72); }
+    .review-modal-panel { display: flex; flex-direction: column; width: min(100%, 1120px); max-height: calc(100dvh - 2rem); overflow: hidden; border: 1px solid var(--border-color); border-radius: .5rem; background: var(--surface-bg); color: var(--text-main); box-shadow: 0 24px 80px rgba(0, 0, 0, .35); }
+    .review-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); }
+    .review-modal-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, .9fr); min-height: 0; overflow: hidden; }
+    .review-modal-file { min-width: 0; min-height: 0; overflow: auto; padding: 1rem; background: var(--field-bg); }
+    .review-modal-form { min-width: 0; overflow: auto; padding: 1.25rem; border-left: 1px solid var(--border-color); }
+    .review-modal-preview { min-height: 24rem; }
+    .review-modal-preview canvas { display: block; max-width: 100%; height: auto; margin: 0 auto 1rem; box-shadow: 0 2px 12px rgba(0, 0, 0, .16); }
+    .review-modal-error { min-height: 1.25rem; color: #dc2626; font-size: .8rem; font-weight: 700; }
+    body.review-modal-open { overflow: hidden; }
     @media (max-width: 1100px) { .task-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 767px) { .task-board, .task-board--review { grid-template-columns: minmax(0, 1fr); } .task-board-column { min-height: 7rem; } }
+    @media (max-width: 767px) { .task-board, .task-board--review { grid-template-columns: minmax(0, 1fr); } .task-board-column { min-height: 7rem; } .review-modal { padding: 0; } .review-modal-panel { max-height: 100dvh; height: 100dvh; border-radius: 0; } .review-modal-body { display: block; overflow: auto; } .review-modal-file { height: 42dvh; } .review-modal-form { overflow: visible; border-left: 0; border-top: 1px solid var(--border-color); } }
 
     .laporan-classroom-heading {
         display: flex;
@@ -436,13 +447,19 @@
                         {{ selected_classroom.matkul.kode }} · {{ selected_classroom.matkul.kelas }} · {{ selected_classroom.matkul.dosen|default:"Dosen belum ditentukan" }}
                     </p>
                 </div>
-                <a class="laporan-back-button" href="{% url 'asleb:laporan_tugas_list' %}">
-                    <i data-lucide="layout-grid" class="h-4 w-4"></i>
-                    Semua kelas
-                </a>
+                <div class="flex flex-wrap gap-2">
+                    {% if can_create_task %}<a class="btn-primary gap-2" href="{% url 'asleb:laporan_tugas_create' %}?matkul={{ selected_classroom.matkul.pk }}"><i data-lucide="plus" class="h-4 w-4"></i>Buat Tugas</a>{% endif %}
+                    <a class="laporan-back-button" href="{% url 'asleb:laporan_tugas_list' %}">
+                        <i data-lucide="layout-grid" class="h-4 w-4"></i>
+                        Semua kelas
+                    </a>
+                </div>
             </div>
         </header>
 
+        {% if not participant_groups and not review_groups %}
+        <p class="p-5 text-sm font-semibold" style="color:var(--text-soft)">Belum ada tugas pada kelas ini.</p>
+        {% endif %}
         {% if view_mode != 'list' %}<div class="space-y-6 p-4 sm:p-5">{% include "asleb/partials/laporan_board.html" %}</div>{% endif %}
         {% if view_mode == 'list' %}
         <div class="laporan-workspace-body has-two-columns" data-classroom-columns>
@@ -527,15 +544,15 @@
                             </thead>
                             <tbody>
                                 {% for laporan in group.laporan_list %}
-                                <tr>
+                                <tr data-report-row="{{ laporan.pk }}">
                                     <td><strong>{{ laporan.peserta.nama }}</strong><br><span class="text-xs text-slate-500">{{ laporan.peserta.nim }}</span></td>
-                                    <td><span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700">{{ laporan.get_status_display }}</span></td>
-                                    <td>{{ laporan.nilai|default:"-" }}</td>
+                                    <td><span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700" data-report-row-status>{{ laporan.get_status_display }}</span></td>
+                                    <td data-report-row-score>{{ laporan.nilai|default:"-" }}</td>
                                     <td>v{{ laporan.versi }}</td>
                                     <td class="align-middle">
                                         <div class="flex min-w-28 flex-col gap-2">
                                             {% if can_grade and laporan.nilai is None and laporan.status != 'sedang_diperiksa' %}<form method="post" action="{% url 'asleb:laporan_start_review' laporan.pk %}">{% csrf_token %}<button class="btn-secondary" type="submit">Mulai review</button></form>{% endif %}
-                                            {% if can_inspect %}<a class="inline-flex items-center justify-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-black text-violet-800 transition hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-100" href="{% url 'asleb:laporan_review' laporan.pk %}">
+                                            {% if can_inspect %}<a class="inline-flex items-center justify-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-black text-violet-800 transition hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-100" href="{% url 'asleb:laporan_review' laporan.pk %}" {% if can_grade and laporan.nilai is None %}data-review-modal-open data-pdf-url="{% url 'asleb:laporan_preview_file' laporan.pk %}" data-download-url="{% url 'asleb:laporan_download' laporan.pk %}" data-is-pdf="{% if laporan.is_pdf %}true{% else %}false{% endif %}" data-file-name="{{ laporan.nama_file_asli|default:'File laporan' }}" data-student="{{ laporan.peserta.nama }}" data-student-nim="{{ laporan.peserta.nim }}" data-task="{{ laporan.tugas.judul }}"{% endif %}>
                                                 <i data-lucide="clipboard-check" class="h-3.5 w-3.5"></i>
                                                 <span>{% if is_laboran %}Periksa{% else %}Koreksi{% endif %}</span>
                                             </a>{% else %}<a class="btn-secondary" href="{% url 'asleb:laporan_preview' laporan.pk %}">Lihat</a>{% endif %}
@@ -567,5 +584,190 @@
       {% if review_page.has_next %}<a class="btn-secondary" href="?q={{ search_query|urlencode }}&kelas={{ selected_kelas|urlencode }}&laboratorium={{ selected_laboratorium|urlencode }}&status={{ selected_status|urlencode }}&tampilan={{ view_mode|urlencode }}&page={{ review_page.next_page_number }}">Berikutnya</a>{% endif %}
     </nav>{% endif %}
 </section>
+{% if can_grade %}
+<div class="review-modal" data-review-modal hidden>
+    <div class="review-modal-panel" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+        <div class="review-modal-header">
+            <div class="min-w-0">
+                <h2 id="review-modal-title" class="truncate text-lg font-black" data-review-student></h2>
+                <p class="truncate text-sm" style="color:var(--text-soft)" data-review-task></p>
+            </div>
+            <button type="button" class="btn-secondary" data-review-close aria-label="Tutup pemeriksaan"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+        <div class="review-modal-body">
+            <div class="review-modal-file">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span class="min-w-0 break-all text-sm font-bold" data-review-file-name></span>
+                    <a class="btn-secondary gap-2" data-review-download href="#"><i data-lucide="download" class="h-4 w-4"></i> Unduh</a>
+                </div>
+                <div class="review-modal-preview" data-laporan-pdf-viewer></div>
+            </div>
+            <form class="review-modal-form space-y-4" data-review-form method="post">
+                {% csrf_token %}
+                <div><h3 class="text-base font-black">Nilai dan komentar</h3><p class="text-sm" style="color:var(--text-soft)">Nilai otomatis masuk ke rekap mahasiswa.</p></div>
+                <div><label for="review-modal-score" class="mb-1 block text-sm font-bold">Nilai (0-100)</label><input id="review-modal-score" name="nilai" type="text" inputmode="decimal" autocomplete="off" required placeholder="Contoh: 87.5" class="w-full"><p class="review-modal-error" data-review-error="nilai"></p></div>
+                <div><label for="review-modal-comment" class="mb-1 block text-sm font-bold">Komentar</label><textarea id="review-modal-comment" name="catatan_asisten" rows="5" placeholder="Catatan untuk mahasiswa (opsional)" class="w-full"></textarea><p class="review-modal-error" data-review-error="catatan_asisten"></p></div>
+                <p class="review-modal-error" data-review-error="__all__" role="alert"></p>
+                <button type="submit" class="btn-primary gap-2" data-review-submit><i data-lucide="check" class="h-4 w-4"></i> Simpan nilai</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% include "components/confirmation_modal.html" with title="Konfirmasi Hapus Laporan" confirm_label="Hapus Laporan" confirm_icon="trash-2" %}
+{% endblock %}
+
+{% block extra_script %}
+{{ block.super }}
+{% if can_grade %}
+{% load static %}
+<script type="module">
+import * as pdfjsLib from '{% static "core/vendor/pdfjs/pdf.min.mjs" %}';
+pdfjsLib.GlobalWorkerOptions.workerSrc = '{% static "core/vendor/pdfjs/pdf.worker.min.mjs" %}';
+
+const modal = document.querySelector('[data-review-modal]');
+const form = modal?.querySelector('[data-review-form]');
+const viewer = modal?.querySelector('[data-laporan-pdf-viewer]');
+if (modal) document.body.appendChild(modal);
+let sourceCard = null;
+let renderId = 0;
+
+function setPreviewStatus(message) {
+    viewer.replaceChildren();
+    const status = document.createElement('p');
+    status.className = 'py-20 text-center text-sm font-semibold';
+    status.style.color = 'var(--text-soft)';
+    status.textContent = message;
+    viewer.appendChild(status);
+}
+
+async function renderPdf(url, currentId) {
+    setPreviewStatus('Menyiapkan pratinjau PDF...');
+    try {
+        const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (String.fromCharCode(...bytes.slice(0, 5)) !== '%PDF-') throw new Error('Berkas bukan PDF');
+        const pdf = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
+        if (currentId !== renderId) return;
+        viewer.replaceChildren();
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+            if (currentId !== renderId) return;
+            const page = await pdf.getPage(pageNumber);
+            const base = page.getViewport({ scale: 1 });
+            const width = Math.max(220, Math.min(viewer.clientWidth - 16, 900));
+            const viewport = page.getViewport({ scale: width / base.width });
+            const ratio = Math.min(devicePixelRatio || 1, 1.5);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.floor(viewport.width * ratio);
+            canvas.height = Math.floor(viewport.height * ratio);
+            canvas.style.width = `${Math.floor(viewport.width)}px`;
+            canvas.style.height = `${Math.floor(viewport.height)}px`;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport, transform: ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0] }).promise;
+            if (currentId !== renderId) return;
+            viewer.appendChild(canvas);
+        }
+    } catch (error) {
+        if (currentId === renderId) setPreviewStatus('PDF belum dapat ditampilkan. Gunakan tombol Unduh untuk membuka berkas.');
+    }
+}
+
+function closeModal() {
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.body.classList.remove('review-modal-open');
+    renderId += 1;
+    viewer.replaceChildren();
+    sourceCard?.focus();
+    sourceCard = null;
+}
+
+function showErrors(errors) {
+    modal.querySelectorAll('[data-review-error]').forEach((element) => { element.textContent = ''; });
+    Object.entries(errors).forEach(([field, entries]) => {
+        const target = modal.querySelector(`[data-review-error="${field}"]`) || modal.querySelector('[data-review-error="__all__"]');
+        target.textContent = Array.isArray(entries) ? entries.map((entry) => entry.message || entry).join(' ') : String(entries);
+    });
+}
+
+function updateBoard(report) {
+    const row = document.querySelector(`[data-report-row="${report.id}"]`);
+    if (row) {
+        row.querySelector('[data-report-row-status]').textContent = 'Dinilai';
+        row.querySelector('[data-report-row-score]').textContent = report.nilai;
+        row.querySelector('[data-review-modal-open]')?.removeAttribute('data-review-modal-open');
+    }
+    const card = document.querySelector(`[data-report-id="${report.id}"]`);
+    if (!card) return;
+    const source = card.closest('.task-board-column');
+    const board = card.closest('.task-board');
+    const destination = board?.querySelector('[data-status="graded"]');
+    if (!source || !destination) return;
+    card.removeAttribute('data-review-modal-open');
+    const score = card.querySelector('[data-report-score]');
+    if (score) score.append(` · Nilai ${report.nilai}`);
+    destination.querySelector('.task-board-empty')?.remove();
+    destination.appendChild(card);
+    for (const column of [source, destination]) {
+        const count = column.querySelectorAll('.task-board-item').length;
+        column.querySelector('.task-board-count').textContent = count;
+        if (!count && !column.querySelector('.task-board-empty')) {
+            const empty = document.createElement('p');
+            empty.className = 'task-board-empty';
+            empty.textContent = 'Belum ada laporan';
+            column.appendChild(empty);
+        }
+    }
+}
+
+document.addEventListener('click', (event) => {
+    const card = event.target.closest('[data-review-modal-open]');
+    if (card && modal) {
+        event.preventDefault();
+        sourceCard = card;
+        form.reset();
+        showErrors({});
+        form.action = card.href;
+        modal.querySelector('[data-review-student]').textContent = `${card.dataset.student} · ${card.dataset.studentNim}`;
+        modal.querySelector('[data-review-task]').textContent = card.dataset.task;
+        modal.querySelector('[data-review-file-name]').textContent = card.dataset.fileName;
+        modal.querySelector('[data-review-download]').href = card.dataset.downloadUrl;
+        modal.hidden = false;
+        document.body.classList.add('review-modal-open');
+        modal.querySelector('[data-review-close]').focus();
+        renderId += 1;
+        if (card.dataset.isPdf === 'true') renderPdf(card.dataset.pdfUrl, renderId);
+        else setPreviewStatus('Pratinjau langsung tersedia untuk PDF. Gunakan tombol Unduh untuk berkas ini.');
+        return;
+    }
+    if (event.target.closest('[data-review-close]') || event.target === modal) closeModal();
+});
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeModal(); });
+
+form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    showErrors({});
+    const button = form.querySelector('[data-review-submit]');
+    button.disabled = true;
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: new FormData(form),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            showErrors(result.errors || { __all__: ['Nilai belum tersimpan. Periksa kembali isian Anda.'] });
+            return;
+        }
+        updateBoard(result);
+        closeModal();
+    } catch (error) {
+        showErrors({ __all__: ['Koneksi terputus. Coba simpan lagi.'] });
+    } finally {
+        button.disabled = false;
+    }
+});
+</script>
+{% endif %}
 {% endblock %}

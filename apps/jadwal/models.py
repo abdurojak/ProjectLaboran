@@ -38,6 +38,10 @@ class JadwalPraktikum(models.Model):
         null=True,
     )
     pengampu = models.CharField(max_length=150)
+    periode = models.ForeignKey(
+        'pendaftaran_asleb.PeriodeAsleb', on_delete=models.SET_NULL,
+        related_name='jadwal_praktikum', blank=True, null=True,
+    )
     hari = models.CharField(max_length=10, choices=HARI_CHOICES, default='senin')
     waktu_mulai = models.TimeField('Waktu Mulai')
     waktu_selesai = models.TimeField('Waktu Selesai', blank=True, null=True)

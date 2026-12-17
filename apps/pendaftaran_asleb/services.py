@@ -413,6 +413,33 @@ def sync_expired_asleb_periods(value=None, *, skip_certificate_period_id=None):
     ).exclude(pk__in=completing_assignment_ids).values_list('slot__matkul_id', flat=True))
     cleanup_matkul_ids = list(affected_matkul_ids - protected_matkul_ids)
 
+    period_course_ids = set(PendaftaranAsleb.objects.filter(
+        nim__in=expired_nims,
+        periode_id__in={item.periode_aktif_id for item in expired_rows if item.periode_aktif_id}
+        | {item.slot.periode_id for item in completing_assignments},
+        matkul__isnull=False,
+    ).values_list('periode_id', 'matkul_id'))
+    period_course_ids.update(RiwayatAsleb.objects.filter(
+        nim__in=expired_nims,
+        periode_id__in={item.periode_aktif_id for item in expired_rows if item.periode_aktif_id}
+        | {item.slot.periode_id for item in completing_assignments},
+        matkul__isnull=False,
+    ).values_list('periode_id', 'matkul_id'))
+    period_course_ids.update(
+        (item.slot.periode_id, item.slot.matkul_id)
+        for item in completing_assignments if item.slot.matkul_id
+    )
+    for asleb in expired_rows:
+        if asleb.periode_aktif_id and asleb.matkul:
+            period_course_ids.update(
+                (asleb.periode_aktif_id, matkul.pk)
+                for matkul in MataKuliahAsleb.objects.all()
+                if str(matkul) == asleb.matkul
+            )
+    if period_course_ids:
+        from apps.asleb.grade_archive import archive_grade_recaps
+        archive_grade_recaps(period_course_ids)
+
     for asleb in expired_rows:
         has_remaining_assignment = AslabAssignment.objects.filter(
             asleb_id=asleb.pk,
@@ -508,6 +535,8 @@ def sync_expired_asleb_periods(value=None, *, skip_certificate_period_id=None):
             except (OSError, ValueError):
                 import logging
                 logging.getLogger(__name__).exception('Penerbitan sertifikat otomatis gagal untuk periode %s', period.pk)
+    from apps.jadwal.models import JadwalPraktikum
+    JadwalPraktikum.objects.filter(periode__selesai__lt=today).delete()
     return len(affected_asleb_ids), demoted
 
 

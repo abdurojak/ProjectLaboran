@@ -1,18 +1,87 @@
 {% extends "base.html" %}
 
-{% block title %}Form Lokasi{% endblock %}
+{% block title %}{% if object %}Edit Lokasi{% else %}Tambah Lokasi{% endif %}{% endblock %}
 
 {% block content %}
-<div class="surface-card p-6">
-    <h2 class="text-2xl font-bold text-slate-900">Form Lokasi</h2>
-    <p class="mt-1 text-sm text-slate-500">Kode lokasi akan dibuat otomatis setelah data disimpan.</p>
-    <form class="mt-6" method="post" enctype="multipart/form-data">
+<section class="mx-auto max-w-3xl space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <p class="text-sm font-bold uppercase text-brand-700">Inventaris</p>
+            <h2 class="mt-2 text-2xl font-black text-slate-900 md:text-3xl">{% if object %}Edit Lokasi{% else %}Tambah Lokasi{% endif %}</h2>
+        </div>
+        <a class="btn-secondary gap-2" href="{% url 'inventaris:lokasi_list' %}">
+            <i data-lucide="arrow-left" class="h-4 w-4"></i><span>Daftar Lokasi</span>
+        </a>
+    </div>
+
+    <form class="surface-card space-y-5 p-5 md:p-6" method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        {{ form.as_p }}
-        <div class="mt-5 flex flex-wrap gap-3">
-            <button class="btn-primary" type="submit">Simpan</button>
+        {% if form.non_field_errors %}<div class="text-sm font-semibold text-rose-600">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="grid gap-5 sm:grid-cols-2">
+            <div class="min-w-0">
+                <label for="{{ form.nama_lokasi.id_for_label }}">Nama lokasi</label>
+                {{ form.nama_lokasi }}
+                {{ form.nama_lokasi.errors }}
+            </div>
+            <div class="min-w-0">
+                <label for="{{ form.ukuran_lokasi.id_for_label }}">Ukuran lokasi</label>
+                {{ form.ukuran_lokasi }}
+                {{ form.ukuran_lokasi.errors }}
+            </div>
+        </div>
+        <div>
+            <label for="{{ form.petunjuk_penyimpanan.id_for_label }}">Petunjuk posisi barang</label>
+            {{ form.petunjuk_penyimpanan }}
+            {{ form.petunjuk_penyimpanan.errors }}
+        </div>
+        <div class="border-t border-slate-200 pt-5">
+            <label for="{{ form.foto.id_for_label }}">Foto lokasi penyimpanan</label>
+            <div class="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                <img data-location-photo-preview {% if object.foto %}src="{{ object.foto.url }}"{% else %}hidden{% endif %} alt="Pratinjau lokasi penyimpanan" class="aspect-video w-full object-contain">
+                <div data-location-photo-empty {% if object.foto %}hidden{% endif %} class="flex aspect-video items-center justify-center text-slate-400">
+                    <i data-lucide="image" class="h-8 w-8"></i>
+                </div>
+            </div>
+            <div class="mt-3 flex min-w-0 flex-wrap items-center gap-3">
+                {{ form.foto }}
+                <label for="{{ form.foto.id_for_label }}" class="btn-secondary cursor-pointer gap-2">
+                    <i data-lucide="image-plus" class="h-4 w-4"></i><span>Pilih Foto</span>
+                </label>
+                <span data-location-photo-name class="min-w-0 break-all text-sm text-slate-500">{% if object.foto %}Foto tersedia{% else %}Belum ada foto{% endif %}</span>
+            </div>
+            {{ form.foto.errors }}
+            <p class="mt-2 text-xs text-slate-500">JPG, PNG, atau WebP. Maksimal 5 MB.</p>
+        </div>
+        <div class="flex flex-wrap gap-3 border-t border-slate-200 pt-5">
+            <button class="btn-primary gap-2" type="submit"><i data-lucide="save" class="h-4 w-4"></i><span>Simpan Lokasi</span></button>
             <a class="btn-secondary" href="{% url 'inventaris:lokasi_list' %}">Batal</a>
         </div>
     </form>
-</div>
+</section>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+    (function () {
+        const input = document.getElementById('id_foto');
+        const preview = document.querySelector('[data-location-photo-preview]');
+        const empty = document.querySelector('[data-location-photo-empty]');
+        const filename = document.querySelector('[data-location-photo-name]');
+        if (!input || !preview || !empty || !filename) return;
+        const original = preview.getAttribute('src');
+        let previewUrl = null;
+        input.addEventListener('change', function () {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = input.files && input.files[0] ? URL.createObjectURL(input.files[0]) : null;
+            const source = previewUrl || original;
+            if (source) preview.src = source;
+            preview.hidden = !source;
+            empty.hidden = !!source;
+            filename.textContent = input.files && input.files[0] ? input.files[0].name : (original ? 'Foto tersedia' : 'Belum ada foto');
+        });
+        window.addEventListener('pagehide', function () {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+        });
+    }());
+</script>
 {% endblock %}

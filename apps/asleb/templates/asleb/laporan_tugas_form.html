@@ -28,3 +28,24 @@
     </form>
 </section>
 {% endblock %}
+{% block extra_script %}
+{{ block.super }}
+<script>
+(() => {
+    const matkul = document.getElementById('id_matkul');
+    const modul = document.getElementById('id_modul');
+    if (!matkul || !modul) return;
+    function syncModules() {
+        for (const option of modul.options) {
+            const courseId = option.dataset.matkulId;
+            const available = !courseId || !matkul.value || courseId === matkul.value;
+            option.disabled = !available;
+            option.hidden = !available;
+        }
+        if (modul.selectedOptions[0]?.disabled) modul.value = '';
+    }
+    matkul.addEventListener('change', syncModules);
+    syncModules();
+})();
+</script>
+{% endblock %}

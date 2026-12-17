@@ -61,6 +61,27 @@ class LokasiViewTests(TestCase):
         self.assertEqual(lokasi.petunjuk_penyimpanan, 'Rak kedua sebelah kiri')
         self.assertTrue(lokasi.foto.name)
 
+    def test_edit_lokasi_mempertahankan_foto_lama_dan_menampilkan_pratinjau(self):
+        lokasi = Lokasi.objects.create(
+            nama_lokasi='Lemari A', foto='lokasi/lemari-a.jpg',
+            petunjuk_penyimpanan='Rak kedua sebelah kiri',
+        )
+
+        response = self.client.get(reverse('inventaris:lokasi_update', args=[lokasi.pk]))
+        self.assertContains(response, 'Foto lokasi penyimpanan')
+        self.assertContains(response, 'data-location-photo-preview')
+        self.assertContains(response, lokasi.foto.url)
+
+        response = self.client.post(reverse('inventaris:lokasi_update', args=[lokasi.pk]), {
+            'nama_lokasi': 'Lemari A',
+            'ukuran_lokasi': 'Besar',
+            'petunjuk_penyimpanan': 'Rak ketiga sebelah kiri',
+        })
+        self.assertEqual(response.status_code, 302)
+        lokasi.refresh_from_db()
+        self.assertEqual(lokasi.foto.name, 'lokasi/lemari-a.jpg')
+        self.assertEqual(lokasi.petunjuk_penyimpanan, 'Rak ketiga sebelah kiri')
+
     def test_daftar_lokasi_memakai_desain_dan_modal_konfirmasi_inventaris(self):
         lokasi = Lokasi.objects.create(nama_lokasi='Lab Kimia')
 
@@ -87,7 +108,10 @@ class BarangLokasiTests(TestCase):
         self.assertContains(response, lokasi.nama_lokasi)
 
     def test_daftar_barang_menampilkan_nama_lokasi_dari_relasi(self):
-        lokasi = Lokasi.objects.create(nama_lokasi='Ruang Alat')
+        lokasi = Lokasi.objects.create(
+            nama_lokasi='Ruang Alat', foto='lokasi/ruang-alat.jpg',
+            petunjuk_penyimpanan='Lemari kanan, rak kedua',
+        )
         inventaris = InventarisBarang.objects.create(
             nama='Mikroskop',
             jumlah=2,
@@ -105,6 +129,8 @@ class BarangLokasiTests(TestCase):
         self.assertContains(response, barang.kode_barang)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Ruang Alat')
+        self.assertContains(response, lokasi.foto.url)
+        self.assertContains(response, lokasi.petunjuk_penyimpanan)
 
 
 class BarangModelTests(TestCase):
@@ -315,6 +341,15 @@ class BarangListViewTests(TestCase):
         self.assertNotContains(response, 'gap-3 md:hidden')
         self.assertContains(response, '[data-inventory-desktop-list] {\n        display: block !important;', html=False)
         self.assertContains(response, '[data-inventory-mobile-list] {\n        display: none !important;', html=False)
+
+    def test_daftar_barang_memuat_foto_saat_diperlukan_tanpa_animasi_halaman_penuh(self):
+        self.keyboard_inventaris.foto = 'barang/keyboard.jpg'
+        self.keyboard_inventaris.save(update_fields=['foto'])
+
+        response = self.client.get(reverse('inventaris:barang_list'))
+
+        self.assertEqual(response.content.decode().count('loading="lazy" decoding="async"'), 2)
+        self.assertNotContains(response, 'animation: labhub-page-enter')
 
     def test_daftar_barang_menyembunyikan_tombol_kelola_paket(self):
         response = self.client.get(reverse('inventaris:barang_list'))

@@ -4,6 +4,177 @@
 
 {% block extra_head %}
 <style>
+    .dashboard-manager-intro {
+        border-bottom: 1px solid rgba(15, 118, 110, 0.18);
+        padding: 0.5rem 0.25rem 1.25rem;
+    }
+
+    .dashboard-manager-intro h2,
+    .dashboard-manager-row a,
+    .dashboard-manager-row p {
+        overflow-wrap: anywhere;
+    }
+
+    .dashboard-manager-stats .surface-card {
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    @media (max-width: 639px) {
+        .dashboard-manager-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+
+        .dashboard-manager-stats .surface-card {
+            min-height: 9.25rem;
+            padding: 0.85rem;
+        }
+
+        .dashboard-manager-stats .surface-card p {
+            display: none;
+        }
+
+        .dashboard-manager-stats .surface-card .text-sm {
+            font-size: 0.75rem;
+            line-height: 1rem;
+        }
+    }
+
+    .dashboard-manager-group {
+        border-top: 2px solid rgba(15, 118, 110, 0.18);
+        padding-top: 0.85rem;
+    }
+
+    .dashboard-page .dashboard-manager-count {
+        display: inline-flex;
+        flex-shrink: 0;
+        min-width: 1.75rem;
+        height: 1.75rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        background: rgba(15, 118, 110, 0.1);
+        color: #0f766e;
+        font-size: 0.75rem;
+    }
+
+    .dashboard-manager-row {
+        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .dashboard-manager-row:last-child {
+        border-bottom: 0;
+    }
+
+    .dashboard-manager-row button {
+        min-height: 2.25rem;
+    }
+
+    .dashboard-manager-empty {
+        line-height: 1.5;
+    }
+
+    .dashboard-room-usage {
+        border-bottom: 1px solid rgba(15, 118, 110, 0.18);
+        padding: 0.25rem 0.25rem 1.25rem;
+    }
+
+    .dashboard-room-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+        gap: 0.75rem;
+    }
+
+    .dashboard-room-item {
+        display: block;
+        border: 1px solid rgba(15, 118, 110, 0.2);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.92);
+        padding: 1rem;
+        transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+
+    .dashboard-room-item:hover {
+        border-color: #059669;
+        box-shadow: 0 6px 18px rgba(15, 118, 110, 0.1);
+    }
+
+    .dashboard-room-dot {
+        display: inline-block;
+        flex: 0 0 0.625rem;
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 50%;
+        background: #059669;
+        animation: dashboardRoomPulse 2.2s ease-out infinite;
+    }
+
+    .dashboard-room-live-label {
+        flex-shrink: 0;
+        color: #047857;
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .dashboard-room-progress {
+        height: 0.25rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(5, 150, 105, 0.15);
+    }
+
+    .dashboard-room-progress span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: #059669;
+        transition: width 400ms ease;
+    }
+
+    .dashboard-room-empty {
+        grid-column: 1 / -1;
+        padding: 0.65rem 0;
+        color: #64748b;
+        font-size: 0.875rem;
+    }
+
+    @keyframes dashboardRoomPulse {
+        50% { box-shadow: 0 0 0 0.4rem rgba(5, 150, 105, 0.12); }
+    }
+
+    html[data-theme="dark"] .dashboard-room-usage {
+        border-color: rgba(94, 234, 212, 0.22);
+    }
+
+    html[data-theme="dark"] .dashboard-room-item {
+        border-color: rgba(71, 85, 105, 0.5);
+        background: rgba(15, 23, 42, 0.86);
+    }
+
+    html[data-theme="dark"] .dashboard-room-live-label {
+        color: #6ee7b7;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .dashboard-room-dot { animation: none; }
+        .dashboard-room-progress span { transition: none; }
+    }
+
+    html[data-theme="dark"] .dashboard-manager-intro,
+    html[data-theme="dark"] .dashboard-manager-row {
+        border-color: rgba(148, 163, 184, 0.2);
+    }
+
+    html[data-theme="dark"] .dashboard-manager-group {
+        border-color: rgba(94, 234, 212, 0.22);
+    }
+
+    html[data-theme="dark"] .dashboard-manager-count {
+        background: rgba(94, 234, 212, 0.14);
+        color: #99f6e4;
+    }
+
     .dashboard-welcome-card,
     .dashboard-stat-card,
     .dashboard-list-item {
@@ -517,19 +688,34 @@
 
 {% block content %}
 <div class="dashboard-page grid max-w-full min-w-0 gap-4 overflow-hidden sm:gap-5 lg:gap-6">
+        {% if is_manager_dashboard %}
+        <section class="dashboard-manager-intro flex min-w-0 flex-wrap items-end justify-between gap-5" aria-labelledby="manager-greeting">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <p class="text-xs font-black uppercase text-brand-700">Ruang kerja laboran</p>
+                    <span class="text-xs font-semibold text-slate-500">{{ today|date:"d M Y" }}</span>
+                </div>
+                <h2 id="manager-greeting" class="mt-2 text-2xl font-black text-slate-900 md:text-3xl">Halo, {{ current_pengguna.nama_pengguna|default:"Laboran" }}.</h2>
+                <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Pantau inventaris, pengajuan, dan aktivitas laboratorium hari ini.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <a href="{% url 'inventaris:barang_list' %}" class="btn-secondary gap-2"><i data-lucide="boxes" class="h-4 w-4"></i>Inventaris</a>
+                <a href="{% url 'peminjaman:peminjaman_list' %}" class="btn-secondary gap-2"><i data-lucide="arrow-left-right" class="h-4 w-4"></i>Peminjaman</a>
+            </div>
+        </section>
+        {% endif %}
         <section class="surface-card flex min-w-0 flex-wrap items-center justify-between gap-4 p-5 md:p-6">
             <div class="flex min-w-0 items-center gap-4">
                 <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700"><i data-lucide="smartphone" class="h-6 w-6"></i></span>
                 <div class="min-w-0">
                     <p class="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">LabHub Mobile</p>
-                    <h2 class="mt-1 text-lg font-black text-slate-900">LabHub Android {{ apk_version }} tersedia</h2>
+                    <h2 class="dashboard-apk-heading mt-1 text-lg font-black text-slate-900">LabHub Android {{ apk_version }} tersedia</h2>
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 {% if apk_available %}
                 <a href="{% url 'dashboard:android_app_download' %}" class="btn-primary gap-2"><i data-lucide="download" class="h-4 w-4"></i><span>Unduh APK terbaru</span></a>
                 {% endif %}
-                <a href="{% url 'dashboard:android_app' %}" class="text-sm font-semibold text-brand-700 hover:underline">Lihat detail aplikasi</a>
             </div>
         </section>
         {% comment %}
@@ -597,12 +783,14 @@
         {% endif %}
 
         {% if not is_mahasiswa_dashboard %}
-        <div class="dashboard-stats-grid grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="dashboard-stats-grid {% if is_manager_dashboard %}dashboard-manager-stats{% endif %} grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {% for stat in stats_cards %}
             <article class="surface-card min-w-0 p-4">
+                {% if is_manager_dashboard %}<span class="{{ stat.icon_bg }} {{ stat.icon_text }} mb-4 inline-flex h-10 w-10 items-center justify-center rounded-lg"><i data-lucide="{{ stat.icon }}" class="h-5 w-5"></i></span>{% endif %}
                 <div class="min-w-0">
                     <div class="text-sm font-bold leading-5 text-slate-500">{{ stat.label }}</div>
                     <div class="{{ stat.value_text }} mt-1 text-3xl font-black tracking-tight">{{ stat.value }}</div>
+                    {% if is_manager_dashboard %}<p class="mt-2 text-xs leading-5 text-slate-500">{{ stat.note }}</p>{% endif %}
                 </div>
             </article>
             {% endfor %}
@@ -610,6 +798,17 @@
         {% endif %}
 
         {% if is_manager_dashboard %}
+        <section class="dashboard-room-usage min-w-0" data-room-usage-url="{% url 'dashboard:room_usage_status' %}" aria-labelledby="room-usage-title">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="door-open" class="h-5 w-5 text-emerald-600" aria-hidden="true"></i>
+                    <h3 id="room-usage-title" class="text-lg font-black text-slate-900">Pemakaian Ruangan</h3>
+                    <span class="text-xs font-semibold text-slate-500" data-room-usage-count>{% if rooms_in_use %}{{ rooms_in_use|length }} sedang dipakai{% else %}Tidak ada yang dipakai{% endif %}</span>
+                </div>
+                <a href="{% url 'jadwal:jadwal_list' %}" class="text-sm font-bold text-brand-700 hover:text-brand-800">Lihat jadwal</a>
+            </div>
+            <div data-room-usage-content aria-live="polite">{% include "dashboard/room_usage_content.html" %}</div>
+        </section>
         {% include "dashboard/manager_simple.html" %}
         {% elif is_mahasiswa_dashboard %}
         {% if is_asisten_lab_dashboard %}
@@ -1406,19 +1605,26 @@
     .dashboard-page .surface-card,
     .dashboard-page article,
     .dashboard-page aside {
-        background: rgba(255, 255, 255, 0.50) !important;
+        background: rgba(255, 255, 255, 0.92) !important;
         border-color: rgba(148, 163, 184, 0.34) !important;
-        backdrop-filter: blur(18px) saturate(1.14);
-        -webkit-backdrop-filter: blur(18px) saturate(1.14);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
     }
 
     html[data-theme="dark"] .dashboard-page .surface-card,
     html[data-theme="dark"] .dashboard-page article,
     html[data-theme="dark"] .dashboard-page aside {
-        background: rgba(15, 23, 42, 0.30) !important;
+        background: rgba(15, 23, 42, 0.86) !important;
         border-color: rgba(71, 85, 105, 0.40) !important;
-        backdrop-filter: blur(18px) saturate(1.18);
-        -webkit-backdrop-filter: blur(18px) saturate(1.18);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .dashboard-page article.dashboard-manager-row,
+    html[data-theme="dark"] .dashboard-page article.dashboard-manager-row {
+        background: transparent !important;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
     }
 
     html[data-theme="dark"] .dashboard-page .border-slate-100,
@@ -1566,8 +1772,13 @@
         }
 
         .dashboard-page h2 {
-            font-size: 2rem;
-            line-height: 2.35rem;
+            font-size: 1.5rem;
+            line-height: 1.9rem;
+        }
+
+        .dashboard-page .dashboard-apk-heading {
+            font-size: 1.125rem;
+            line-height: 1.5rem;
         }
 
         .dashboard-page h3 {
@@ -1577,4 +1788,28 @@
     }
 </style>
 {% include "components/confirmation_modal.html" with title="Konfirmasi Status Peminjaman" confirm_label="Ya, Lanjutkan" %}
+<script>
+    (function () {
+        const panel = document.querySelector('[data-room-usage-url]');
+        if (!panel) return;
+        const content = panel.querySelector('[data-room-usage-content]');
+        const count = panel.querySelector('[data-room-usage-count]');
+        async function refreshRoomUsage() {
+            if (document.hidden) return;
+            try {
+                const response = await fetch(panel.dataset.roomUsageUrl, {cache: 'no-store', credentials: 'same-origin'});
+                if (!response.ok) return;
+                const data = await response.json();
+                if (content.innerHTML !== data.html) content.innerHTML = data.html;
+                count.textContent = data.count ? `${data.count} sedang dipakai` : 'Tidak ada yang dipakai';
+            } catch (error) {
+                // Keep the last known status when the connection is unavailable.
+            }
+        }
+        window.setInterval(refreshRoomUsage, 60000);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) refreshRoomUsage();
+        });
+    })();
+</script>
 {% endblock %}

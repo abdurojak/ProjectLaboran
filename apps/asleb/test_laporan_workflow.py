@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.pendaftaran_asleb.models import MataKuliahAsleb
+from apps.pendaftaran_asleb.models import AslabAssignment, AslabSlot, MataKuliahAsleb, PeriodeAsleb
 from apps.pengguna.models import Pengguna
 from apps.ruangan.models import RuanganLab
 
@@ -117,7 +117,9 @@ class LaporanWorkflowTests(TestCase):
         task = TugasLaporanPraktikum.objects.get(judul='Tugas Alur Lengkap')
         self.assertEqual(task.dibuat_oleh, self.asleb)
         self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_detail', args=[task.pk])).status_code, 200)
-        self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_attachment', args=[task.pk])).status_code, 200)
+        attachment_response = self.client.get(reverse('asleb:laporan_tugas_attachment', args=[task.pk]))
+        self.assertEqual(attachment_response.status_code, 200)
+        attachment_response.close()
 
         self.login(self.student)
         detail = self.client.get(reverse('asleb:laporan_tugas_detail', args=[task.pk]))
@@ -188,6 +190,116 @@ class LaporanWorkflowTests(TestCase):
         self.assertNotEqual(self.client.get(reverse('asleb:laporan_tugas_create')).status_code, 200)
         self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_update', args=[task.pk])).status_code, 403)
         self.assertEqual(self.client.post(reverse('asleb:laporan_tugas_delete', args=[task.pk])).status_code, 403)
+
+    def test_review_popup_menyimpan_tanpa_reload_dan_validasi_izin(self):
+        task = self.task()
+        self.login(self.student)
+        self.assertEqual(self.submit(task).status_code, 302)
+        report = PengumpulanLaporanPraktikum.objects.get(tugas=task)
+        review_url = reverse('asleb:laporan_review', args=[report.pk])
+        ajax = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}
+
+        self.login(self.asleb)
+        board = self.client.get(reverse('asleb:laporan_tugas_list'))
+        self.assertContains(board, 'data-review-modal-open')
+        self.assertContains(board, f'data-report-id="{report.pk}"')
+        invalid = self.client.post(review_url, {'nilai': '101'}, **ajax)
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn('nilai', invalid.json()['errors'])
+        report.refresh_from_db()
+        self.assertIsNone(report.nilai)
+
+        saved = self.client.post(review_url, {'nilai': '87.50', 'catatan_asisten': 'Baik'}, **ajax)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()['nilai'], '87.50')
+        report.refresh_from_db()
+        self.assertEqual(report.nilai, Decimal('87.50'))
+        self.assertEqual(ProgresTugasPraktikum.objects.get(tugas=task, peserta=self.participant).status, 'graded')
+
+        self.login(self.laboran)
+        self.assertEqual(self.client.post(review_url, {'nilai': '90'}, **ajax).status_code, 403)
+
+    def test_dua_matkul_mahasiswa_dan_asleb_tetap_terpisah(self):
+        second_course = MataKuliahAsleb.objects.create(
+            kode='WORKFLOW-03', nama='Praktikum Kedua', dosen='Dosen Kedua',
+            kelas='TIF-03', laboratorium=self.lab,
+        )
+        second_module = ModulPraktikum.objects.create(
+            matkul=second_course, nomor=1, judul='Modul Kedua', file=self.pdf('modul-2.pdf'),
+        )
+        other_module = ModulPraktikum.objects.create(
+            matkul=self.other_course, nomor=1, judul='Modul Lain', file=self.pdf('modul-lain.pdf'),
+        )
+        second_participant = PesertaPraktikum.objects.create(
+            matkul=second_course, pengguna=self.student,
+            nim=self.student.nim_nik, nama=self.student.nama_pengguna,
+        )
+        period = PeriodeAsleb.get_for_date()
+        asleb_row = Asleb.objects.get(nim=self.asleb.nim_nik)
+        for course in (self.course, second_course):
+            slot = AslabSlot.objects.create(periode=period, matkul=course, nomor=1)
+            AslabAssignment.objects.create(
+                slot=slot, asleb=asleb_row, mulai_pada=period.mulai,
+                status=AslabAssignment.STATUS_ACTIVE,
+            )
+        self.login(self.student)
+        empty_student_board = self.client.get(reverse('asleb:laporan_tugas_list'))
+        self.assertEqual(
+            {item['matkul'].pk for item in empty_student_board.context['classroom_cards']},
+            {self.course.pk, second_course.pk},
+        )
+        self.login(self.asleb)
+        empty_asleb_board = self.client.get(reverse('asleb:laporan_tugas_list'))
+        self.assertEqual(
+            {item['matkul'].pk for item in empty_asleb_board.context['classroom_cards']},
+            {self.course.pk, second_course.pk},
+        )
+        self.assertContains(
+            self.client.get(reverse('asleb:laporan_kelas_detail', args=[second_course.pk])),
+            'Belum ada tugas pada kelas ini.',
+        )
+        first_task = self.task()
+        second_task = self.task(matkul=second_course, modul=second_module, judul='Tugas Kedua')
+        other_task = self.task(matkul=self.other_course, modul=other_module, judul='Tugas Lain')
+
+        self.login(self.student)
+        board = self.client.get(reverse('asleb:laporan_tugas_list'))
+        self.assertEqual(
+            {item['matkul'].pk for item in board.context['classroom_cards']},
+            {self.course.pk, second_course.pk},
+        )
+        self.assertEqual(self.submit(first_task).status_code, 302)
+        self.assertEqual(self.submit(second_task, name='kedua.pdf').status_code, 302)
+        self.assertEqual(PengumpulanLaporanPraktikum.objects.filter(peserta=self.participant).count(), 1)
+        self.assertEqual(PengumpulanLaporanPraktikum.objects.filter(peserta=second_participant).count(), 1)
+        self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_detail', args=[other_task.pk])).status_code, 403)
+
+        self.login(self.asleb)
+        create_url = reverse('asleb:laporan_tugas_create')
+        create_page = self.client.get(f'{create_url}?matkul={second_course.pk}')
+        self.assertEqual(create_page.status_code, 200)
+        form = create_page.context['form']
+        self.assertEqual(form.initial['matkul'], str(second_course.pk))
+        self.assertEqual(
+            set(form.fields['matkul'].queryset.values_list('pk', flat=True)),
+            {self.course.pk, second_course.pk},
+        )
+        self.assertEqual(
+            set(form.fields['modul'].queryset.values_list('pk', flat=True)),
+            {self.module.pk, second_module.pk},
+        )
+        self.assertContains(create_page, f'data-matkul-id="{second_course.pk}"')
+        unauthorized_page = self.client.get(f'{create_url}?matkul={self.other_course.pk}')
+        self.assertNotIn('matkul', unauthorized_page.context['form'].initial)
+        self.assertEqual(self.client.get(reverse('asleb:laporan_tugas_detail', args=[other_task.pk])).status_code, 403)
+
+        first_report = PengumpulanLaporanPraktikum.objects.get(tugas=first_task)
+        second_report = PengumpulanLaporanPraktikum.objects.get(tugas=second_task)
+        for course, expected_report in ((self.course, first_report), (second_course, second_report)):
+            classroom = self.client.get(reverse('asleb:laporan_kelas_detail', args=[course.pk]))
+            reports = [item.pk for column in classroom.context['review_board_columns'] for item in column['items']]
+            self.assertEqual(reports, [expected_report.pk])
+        self.assertEqual(self.client.get(reverse('asleb:laporan_kelas_detail', args=[self.other_course.pk])).status_code, 404)
 
     def test_tenggat_dan_format_file(self):
         task = self.task()
