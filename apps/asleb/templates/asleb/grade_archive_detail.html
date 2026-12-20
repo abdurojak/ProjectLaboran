@@ -10,8 +10,9 @@
             <p class="mt-4 text-xs font-bold uppercase text-brand-700">{{ arsip.periode.nama }}</p>
             <h1 class="mt-1 text-2xl font-black text-slate-900">{{ arsip.matkul.nama }} · {{ arsip.matkul.kelas }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ arsip.jumlah_mahasiswa }} mahasiswa · {{ arsip.nilai_terisi }} nilai terisi</p>
+            <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700"><i data-lucide="lock" class="h-3.5 w-3.5"></i>Arsip hanya-baca</p>
         </div>
-        <a class="btn-primary gap-2" href="{% url 'asleb:praktikum_nilai_arsip_download' arsip.pk %}"><i data-lucide="download" class="h-4 w-4"></i>Unduh XLSX</a>
+        <a class="btn-primary gap-2" href="{% url 'asleb:praktikum_nilai_arsip_download' arsip.pk %}" data-no-global-loading="true" data-no-page-transition="true"><i data-lucide="download" class="h-4 w-4"></i>Unduh Excel</a>
     </div>
 
     <section class="surface-card min-w-0 overflow-hidden" aria-label="Detail rekap nilai">

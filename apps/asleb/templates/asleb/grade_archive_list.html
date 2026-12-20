@@ -9,8 +9,9 @@
             <p class="text-xs font-bold uppercase text-brand-700">Riwayat periode</p>
             <h1 class="mt-1 text-2xl font-black text-slate-900">Arsip Rekap Nilai</h1>
             <p class="mt-1 text-sm text-slate-500">{{ arsip_count }} rekap ditemukan</p>
+            <p class="mt-1 text-sm text-slate-500">Rekap periode yang telah berakhir dapat dilihat dan diunduh sebagai Excel.</p>
         </div>
-        <a class="btn-secondary gap-2" href="{% url 'asleb:praktikum_mahasiswa_list' %}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke nilai</a>
+        {% if can_view_active_grades %}<a class="btn-secondary gap-2" href="{% url 'asleb:praktikum_mahasiswa_list' %}"><i data-lucide="arrow-left" class="h-4 w-4"></i>Kembali ke nilai</a>{% endif %}
     </div>
 
     <form class="surface-card grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,240px)_auto] md:items-end" method="get">
@@ -42,7 +43,7 @@
             {% endfor %}
         </div>
         {% else %}
-        <p class="p-6 text-sm text-slate-500">Tidak ada arsip yang cocok.</p>
+        <p class="p-6 text-sm text-slate-500">Tidak ada arsip nilai yang tersedia untuk periode ini.</p>
         {% endif %}
     </section>
 

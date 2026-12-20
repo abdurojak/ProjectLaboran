@@ -5,6 +5,7 @@ import uuid
 from django import forms
 from django.core.files.base import ContentFile
 from django.db.models import Count, F, Q
+from django.db.models.fields.files import FieldFile
 
 from apps.ruangan.models import RuanganLab
 
@@ -545,6 +546,29 @@ class TemplateSertifikatAslebForm(forms.ModelForm):
             self.save_m2m()
         return template
 
+def _validate_signature(upload, required_message):
+    from PIL import Image, UnidentifiedImageError
+
+    if not upload:
+        raise forms.ValidationError(required_message)
+    if upload.size > 5 * 1024 * 1024:
+        raise forms.ValidationError('Ukuran gambar maksimal 5 MB.')
+    try:
+        with Image.open(upload) as image:
+            if image.format not in {'PNG', 'JPEG'}:
+                raise forms.ValidationError('Gunakan gambar PNG atau JPEG.')
+            image.verify()
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise forms.ValidationError('Gambar tidak valid.') from exc
+    finally:
+        # Existing signatures are opened from storage; new uploads still need saving.
+        if isinstance(upload, FieldFile):
+            upload.close()
+        else:
+            upload.seek(0)
+    return upload
+
+
 class PenandaTanganJurusanForm(forms.ModelForm):
     class Meta:
         model = PenandaTanganJurusan
@@ -561,23 +585,10 @@ class PenandaTanganJurusanForm(forms.ModelForm):
         return name
 
     def clean_tanda_tangan(self):
-        from PIL import Image, UnidentifiedImageError
-
-        upload = self.cleaned_data.get('tanda_tangan')
-        if not upload:
-            raise forms.ValidationError('Tanda tangan Ketua Jurusan wajib diunggah.')
-        if upload.size > 5 * 1024 * 1024:
-            raise forms.ValidationError('Ukuran gambar maksimal 5 MB.')
-        try:
-            image = Image.open(upload)
-            if image.format not in {'PNG', 'JPEG'}:
-                raise forms.ValidationError('Gunakan gambar PNG atau JPEG.')
-            image.verify()
-        except (UnidentifiedImageError, OSError, ValueError) as exc:
-            raise forms.ValidationError('Gambar tidak valid.') from exc
-        finally:
-            upload.seek(0)
-        return upload
+        return _validate_signature(
+            self.cleaned_data.get('tanda_tangan'),
+            'Tanda tangan Ketua Jurusan wajib diunggah.',
+        )
 
 
 class TandaTanganKepalaLabForm(forms.ModelForm):
@@ -590,23 +601,10 @@ class TandaTanganKepalaLabForm(forms.ModelForm):
         }
 
     def clean_tanda_tangan_kepala_lab(self):
-        from PIL import Image, UnidentifiedImageError
-
-        upload = self.cleaned_data.get('tanda_tangan_kepala_lab')
-        if not upload:
-            raise forms.ValidationError('Tanda tangan kepala laboratorium wajib diunggah.')
-        if upload.size > 5 * 1024 * 1024:
-            raise forms.ValidationError('Ukuran gambar maksimal 5 MB.')
-        try:
-            image = Image.open(upload)
-            if image.format not in {'PNG', 'JPEG'}:
-                raise forms.ValidationError('Gunakan gambar PNG atau JPEG.')
-            image.verify()
-        except (UnidentifiedImageError, OSError, ValueError) as exc:
-            raise forms.ValidationError('Gambar tidak valid.') from exc
-        finally:
-            upload.seek(0)
-        return upload
+        return _validate_signature(
+            self.cleaned_data.get('tanda_tangan_kepala_lab'),
+            'Tanda tangan kepala laboratorium wajib diunggah.',
+        )
 
 
 class NomorSertifikatPeriodeForm(forms.ModelForm):

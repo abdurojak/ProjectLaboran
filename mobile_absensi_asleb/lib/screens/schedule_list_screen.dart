@@ -36,12 +36,23 @@ class _ScheduleListScreenState extends State<ScheduleListScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: state.loadSchedules,
-        child: state.loading && state.schedules.isEmpty
+        child: state.schedulesState.loading && state.schedules.isEmpty
             ? const Center(
                 child: LabHubLoading(label: 'Memuat jadwal praktikum...'),
               )
+            : state.schedulesState.error != null
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  LoadError(
+                    message: state.schedulesState.error!,
+                    onRetry: state.loadSchedules,
+                  ),
+                ],
+              )
             : state.schedules.isEmpty
             ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: const [
                   SizedBox(
                     height: 470,
@@ -55,6 +66,7 @@ class _ScheduleListScreenState extends State<ScheduleListScreen> {
                 ],
               )
             : ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
                 itemCount: state.schedules.length + 1,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),

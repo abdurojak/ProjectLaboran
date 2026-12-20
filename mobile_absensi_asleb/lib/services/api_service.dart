@@ -139,7 +139,14 @@ class ApiService {
     }
   }
 
-  Future<Map<String, String>> authenticatedMediaHeaders() async {
+  Future<Map<String, String>> authenticatedMediaHeaders(String url) async {
+    final target = Uri.tryParse(url);
+    if (target == null ||
+        !target.hasAuthority ||
+        (target.scheme != 'https' && target.scheme != 'http') ||
+        target.origin != Uri.parse(dio.options.baseUrl).origin) {
+      return const {};
+    }
     var token = await storage.accessToken;
     if (token != null && _isTokenExpiring(token)) {
       token = await _refreshAccessToken();
@@ -183,6 +190,7 @@ class ApiService {
   Future<void> unregisterPushDevice() async {
     await dio.delete('push/device/');
   }
+
   Future<Map<String, dynamic>> studentQr() => _getMap('mahasiswa/qr/');
   Future<Map<String, dynamic>> aslabQrModules() => _getMap('aslab/qr/modules/');
 

@@ -76,8 +76,9 @@ from .models import (
     TugasLaporanPraktikum,
 )
 from .notifications import send_honor_paid_email
-from .grade_archive import exclude_archived_grades
+from .grade_archive import asleb_grade_archives, exclude_archived_grades
 from .services import (
+    can_access_asleb_history,
     get_active_asleb_matkul_ids,
     get_asleb_schedule_queryset,
     get_asleb_matkul_for_schedule,
@@ -141,7 +142,7 @@ class LabOperationsRequiredMixin:
 class HonorAccessMixin:
     def dispatch(self, request, *args, **kwargs):
         pengguna = getattr(request, 'current_pengguna', None)
-        if not pengguna or pengguna.role not in {LABORAN_ROLE, ASISTEN_LAB_ROLE, 'admin'}:
+        if not pengguna or (pengguna.role not in {LABORAN_ROLE, 'admin'} and not can_access_asleb_history(pengguna)):
             messages.error(request, 'Anda tidak memiliki akses ke rekap honorarium.')
             return redirect('dashboard:home')
         return super().dispatch(request, *args, **kwargs)
@@ -398,10 +399,12 @@ def filter_honor_queryset(request, queryset, *, report_errors=True):
             Q(assigned_laboran__nama_pengguna__icontains=search)
         )
 
-    if bulan:
+    if bulan and bulan != 'semua':
         try:
-            year, month = bulan.split('-')
-            queryset = queryset.filter(bulan__month=month, bulan__year=year)
+            month = parse_date(f'{bulan}-01')
+            if not month:
+                raise ValueError
+            queryset = queryset.filter(bulan=month)
         except ValueError:
             if report_errors:
                 messages.error(request, 'Format bulan tidak valid.')
@@ -429,13 +432,14 @@ class HonorAslebListView(HonorAccessMixin, ListView):
 
     def get_template_names(self):
         pengguna = getattr(self.request, 'current_pengguna', None)
-        if pengguna and pengguna.role == ASISTEN_LAB_ROLE:
+        if pengguna and pengguna.role in {ASISTEN_LAB_ROLE, MAHASISWA_ROLE}:
             return ['asleb/honor_payments_student.html']
         return [self.template_name]
 
     def _apply_request_filters(self, queryset, *, report_errors=True):
         queryset = filter_honor_queryset(self.request, queryset, report_errors=report_errors)
-        if not self.request.GET.get('bulan', '').strip():
+        pengguna = self.request.current_pengguna
+        if pengguna.role in {LABORAN_ROLE, 'admin'} and not self.request.GET.get('bulan', '').strip():
             queryset = queryset.filter(bulan=timezone.localdate().replace(day=1))
         return queryset
 
@@ -453,8 +457,8 @@ class HonorAslebListView(HonorAccessMixin, ListView):
 
         if pengguna and pengguna.role == LABORAN_ROLE:
             queryset = queryset.filter(assigned_laboran=pengguna)
-        elif pengguna and pengguna.role == ASISTEN_LAB_ROLE:
-            queryset = queryset.filter(asleb__nim=pengguna.nim_nik, status='dibayar')
+        elif pengguna and pengguna.role in {ASISTEN_LAB_ROLE, MAHASISWA_ROLE}:
+            queryset = queryset.filter(asleb__nim=pengguna.nim_nik)
         elif pengguna and pengguna.role != 'admin':
             queryset = queryset.none()
         return self._apply_request_filters(queryset)
@@ -462,11 +466,41 @@ class HonorAslebListView(HonorAccessMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         bulan_ini = timezone.localdate().replace(day=1)
+        pengguna = self.request.current_pengguna
+        if pengguna.role in {ASISTEN_LAB_ROLE, MAHASISWA_ROLE}:
+            from .models import ItemBatchHonor
+            from .paid_honor import personal_honor_history
+
+            selected_bulan = self.request.GET.get('bulan', '').strip()
+            try:
+                selected_date = parse_date(f'{selected_bulan}-01') if selected_bulan and selected_bulan != 'semua' else None
+            except ValueError:
+                selected_date = None
+            payments = list(ItemBatchHonor.objects.filter(
+                honor__asleb__nim=pengguna.nim_nik,
+            ).select_related('honor', 'batch').order_by('-batch__bulan', '-pk'))
+            honors = list(context['honor_list'])
+            context['honor_list'] = personal_honor_history(honors, payments)
+            batch_payments = [payment for payment in payments if payment.dibayar_pada and (
+                not selected_date or payment.honor.bulan == selected_date
+            )]
+            legacy_payments = [honor for honor in honors if honor.status == 'dibayar']
+            total = sum((honor.jumlah for honor in legacy_payments), Decimal(0))
+            total += sum((payment.nominal for payment in batch_payments), Decimal(0))
+            context.update({
+                'selected_bulan': selected_date.strftime('%Y-%m') if selected_date else '',
+                'selected_bulan_label': month_year_label(selected_date) if selected_date else 'Semua bulan',
+                'legacy_payments': legacy_payments,
+                'batch_payments': batch_payments,
+                'total_diterima': f'Rp {total:,.0f}'.replace(',', '.'),
+                'unpaid_count': sum(honor.history_status in {'Belum ditransfer', 'Dibayar sebagian'} for honor in honors),
+            })
+            return context
+
         selected_bulan = self.request.GET.get('bulan', bulan_ini.strftime('%Y-%m'))
         global_honor_qs = self.get_global_filtered_queryset()
         total_honor = global_honor_qs.aggregate(total=Sum('jumlah'))['total'] or 0
         total_honor_kotor = sum(honor.total_honor for honor in global_honor_qs)
-        pengguna = getattr(self.request, 'current_pengguna', None)
         transfer_totals = {}
         for honor in global_honor_qs.filter(assigned_laboran__isnull=False):
             transfer = transfer_totals.setdefault(honor.assigned_laboran_id, {'total': 0, 'count': 0})
@@ -484,10 +518,20 @@ class HonorAslebListView(HonorAccessMixin, ListView):
 
         context['search_query'] = self.request.GET.get('q', '').strip()
         context['selected_bulan'] = selected_bulan
-        selected_bulan_date = parse_date(f'{selected_bulan}-01')
+        try:
+            selected_bulan_date = parse_date(f'{selected_bulan}-01') if selected_bulan != 'semua' else None
+        except ValueError:
+            selected_bulan_date = None
         context['selected_bulan_label'] = (
-            month_year_label(selected_bulan_date) if selected_bulan_date else selected_bulan
+            month_year_label(selected_bulan_date) if selected_bulan_date else 'Semua bulan'
         )
+        context['action_bulan'] = selected_bulan if selected_bulan_date else bulan_ini.strftime('%Y-%m')
+        months = set(HonorAsleb.objects.order_by().values_list('bulan', flat=True)) | {bulan_ini}
+        context['honor_months'] = [(item.strftime('%Y-%m'), month_year_label(item)) for item in sorted(months, reverse=True)]
+        archived = HonorAsleb.objects.filter(diarsipkan_pada__isnull=False, status='diproses', bulan__lt=bulan_ini)
+        if pengguna.role == LABORAN_ROLE:
+            archived = archived.filter(assigned_laboran=pengguna)
+        context['archived_pending_count'] = archived.exclude(batch_items__dibayar_pada__isnull=False).count()
         context['selected_status'] = self.request.GET.get('status', '').strip()
         context['status_choices'] = HonorAsleb.STATUS_CHOICES
         context['total_honor'] = f'Rp {total_honor:,.0f}'.replace(',', '.')
@@ -512,15 +556,6 @@ class HonorAslebListView(HonorAccessMixin, ListView):
                         'complete': all(item.dibayar_pada for item in items),
                         'carried': sum((s['hours'] for s in carry['sources']), Decimal(0)),
                     }
-        from .models import ItemBatchHonor
-        context['batch_payments'] = ItemBatchHonor.objects.filter(
-            honor__asleb__nim=pengguna.nim_nik, dibayar_pada__isnull=False,
-            honor__bulan=selected_bulan_date,
-        ).select_related('honor', 'batch') if context['is_asisten_lab'] else []
-        if context['is_asisten_lab']:
-            legacy_total = sum(honor.jumlah for honor in context['honor_list'])
-            batch_total = sum(item.nominal for item in context['batch_payments'])
-            context['total_diterima'] = f'Rp {legacy_total + batch_total:,.0f}'.replace(',', '.')
         context['formula_note'] = 'Total jam = jumlah modul × total pertemuan × 7 jam, tanpa batas jam bulanan. Periode ke-1 dan ke-2 Junior Rp7.000/jam; mulai periode ke-3 Senior Rp8.000/jam.'
         context['biaya_transfer_form'] = PengaturanBiayaTransferForm(instance=PengaturanBiayaTransfer.get_solo())
         return context
@@ -1634,6 +1669,17 @@ class PesertaPraktikumManageMixin:
 class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
     template_name = 'asleb/praktikum_mahasiswa_list.html'
 
+    def dispatch(self, request, *args, **kwargs):
+        pengguna = getattr(request, 'current_pengguna', None)
+        if pengguna and pengguna.role == MAHASISWA_ROLE and can_access_asleb_history(pengguna):
+            return redirect('asleb:praktikum_nilai_arsip_list')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_template_names(self):
+        if self.request.GET.get('panel') == 'rekap':
+            return ['asleb/_praktikum_rekap.html']
+        return super().get_template_names()
+
     def attach_participant_summaries(self, peserta_list):
         if not peserta_list:
             return
@@ -1673,22 +1719,33 @@ class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
             )
         if selected_kelas:
             base_matkul_qs = base_matkul_qs.filter(kelas=selected_kelas)
+        panel_only = self.request.GET.get('panel') == 'rekap'
+        selected_id = self.request.GET.get('matkul', '').strip()
+        matkul_options = base_matkul_qs.values('pk', 'nama', 'kelas')
+        if panel_only:
+            if not selected_id.isascii() or not selected_id.isdecimal() or len(selected_id) > 18:
+                raise Http404('Mata kuliah tidak ditemukan.')
+            base_matkul_qs = base_matkul_qs.filter(pk=selected_id)
         matkul_list = list(
             base_matkul_qs
+            .annotate(jumlah_peserta=Count('peserta_praktikum', filter=Q(peserta_praktikum__aktif=True)))
             .select_related('laboratorium')
             .prefetch_related('modul_praktikum')
         )
         assigned_lab_ids = set(pengguna.laboratorium_ditugaskan.values_list('pk', flat=True)) if pengguna.role == LABORAN_ROLE else set()
         for matkul in matkul_list:
             matkul.can_review_nilai = pengguna.role == ASISTEN_LAB_ROLE or matkul.laboratorium_id in assigned_lab_ids
-            matkul.jumlah_peserta = matkul.peserta_praktikum.filter(aktif=True).count()
             matkul.modul_tersedia = list(matkul.modul_praktikum.all())
-            matkul.peserta_modal_list = list(matkul.peserta_praktikum.select_related('pengguna').all())
-            matkul.peserta_manager = get_peserta_praktikum_manager(matkul)
-            matkul.can_manage_peserta = can_manage_peserta_praktikum(pengguna, matkul)
-            self.attach_participant_summaries(matkul.peserta_modal_list)
+            matkul.peserta_modal_list = []
+            matkul.can_manage_peserta = False
+            if pengguna.role == ASISTEN_LAB_ROLE and not panel_only:
+                matkul.peserta_modal_list = list(matkul.peserta_praktikum.select_related('pengguna'))
+                matkul.peserta_manager = get_peserta_praktikum_manager(matkul)
+                matkul.can_manage_peserta = can_manage_peserta_praktikum(pengguna, matkul)
+                self.attach_participant_summaries(matkul.peserta_modal_list)
 
-        selected_id = self.request.GET.get('matkul', '').strip()
+        if panel_only and not matkul_list:
+            raise Http404('Mata kuliah tidak ditemukan.')
         selected_matkul = next((item for item in matkul_list if str(item.pk) == selected_id), None)
         if not selected_matkul and len(matkul_list) == 1:
             selected_matkul = matkul_list[0]
@@ -1715,6 +1772,7 @@ class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
         effective_selected_id = str(rekap_matkul.pk) if rekap_matkul else ''
         context.update({
             'matkul_list': matkul_list,
+            'matkul_options': matkul_options if panel_only else matkul_list,
             'selected_matkul': selected_matkul,
             'rekap_matkul': rekap_matkul,
             'rekap_modules': rekap_data['modules'],
@@ -1735,22 +1793,26 @@ class PraktikumMahasiswaListView(PraktikumMahasiswaAccessMixin, TemplateView):
             'show_peserta_modal': self.request.GET.get('show_peserta') == '1',
             'arsip_rekap_nilai': list(
                 accessible_grade_archives(pengguna).defer('rows')[:3]
-            ) if pengguna.role == LABORAN_ROLE else [],
-            'arsip_rekap_count': accessible_grade_archives(pengguna).count() if pengguna.role == LABORAN_ROLE else 0,
+            ) if not panel_only else [],
+            'arsip_rekap_count': accessible_grade_archives(pengguna).count() if not panel_only else 0,
         })
         return context
 
 
 def accessible_grade_archives(pengguna):
-    return ArsipRekapNilaiPraktikum.objects.filter(
-        matkul__laboratorium__laboran_akun=pengguna,
-    ).select_related('matkul', 'periode').distinct()
+    if pengguna and pengguna.role == LABORAN_ROLE:
+        queryset = ArsipRekapNilaiPraktikum.objects.filter(matkul__laboratorium__laboran_akun=pengguna)
+    elif can_access_asleb_history(pengguna):
+        queryset = asleb_grade_archives(pengguna.nim_nik)
+    else:
+        queryset = ArsipRekapNilaiPraktikum.objects.none()
+    return queryset.select_related('matkul', 'periode').distinct()
 
 
 class GradeArchiveAccessMixin:
     def dispatch(self, request, *args, **kwargs):
         pengguna = getattr(request, 'current_pengguna', None)
-        if not pengguna or pengguna.role != LABORAN_ROLE:
+        if not pengguna or (pengguna.role != LABORAN_ROLE and not can_access_asleb_history(pengguna)):
             raise PermissionDenied
         return super().dispatch(request, *args, **kwargs)
 
@@ -1762,6 +1824,7 @@ class GradeArchiveListView(GradeArchiveAccessMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         pengguna = self.request.current_pengguna
         queryset = accessible_grade_archives(pengguna).defer('rows')
+        periode_options = PeriodeAsleb.objects.filter(pk__in=queryset.order_by().values('periode_id')).order_by('-mulai')
         search_query = self.request.GET.get('q', '').strip()[:100]
         selected_periode = self.request.GET.get('periode', '').strip()
         if search_query:
@@ -1779,9 +1842,8 @@ class GradeArchiveListView(GradeArchiveAccessMixin, TemplateView):
             'arsip_count': paginator.count,
             'search_query': search_query,
             'selected_periode': selected_periode,
-            'periode_options': PeriodeAsleb.objects.filter(
-                arsip_rekap_nilai__matkul__laboratorium__laboran_akun=pengguna,
-            ).distinct().order_by('-mulai'),
+            'periode_options': periode_options,
+            'can_view_active_grades': pengguna.role in {LABORAN_ROLE, ASISTEN_LAB_ROLE},
         })
         return context
 
@@ -2860,7 +2922,7 @@ class NilaiAbsensiMahasiswaView(PraktikumMahasiswaAccessMixin, TemplateView):
 @require_GET
 def download_arsip_rekap_nilai(request, pk):
     pengguna = getattr(request, 'current_pengguna', None)
-    if not pengguna or pengguna.role != LABORAN_ROLE:
+    if not pengguna or (pengguna.role != LABORAN_ROLE and not can_access_asleb_history(pengguna)):
         raise PermissionDenied
     arsip = get_object_or_404(
         accessible_grade_archives(pengguna), pk=pk,

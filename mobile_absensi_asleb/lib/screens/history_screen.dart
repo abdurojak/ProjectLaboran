@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../models/attendance.dart';
+import '../services/api_service.dart';
 import '../providers/attendance_provider.dart';
 import '../widgets/state_views.dart';
 import '../widgets/authenticated_network_image.dart';
@@ -38,12 +39,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: state.loadHistory,
-        child: state.loading && state.history.isEmpty
+        child: state.historyState.loading && state.history.isEmpty
             ? const Center(
                 child: LabHubLoading(label: 'Memuat riwayat absensi...'),
               )
+            : state.historyState.error != null
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  LoadError(
+                    message: state.historyState.error!,
+                    onRetry: state.loadHistory,
+                  ),
+                ],
+              )
             : state.history.isEmpty
             ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: const [
                   SizedBox(
                     height: 470,
@@ -57,6 +69,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ],
               )
             : ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
                 itemCount: state.history.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -95,7 +108,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ),
                             const SizedBox(height: 7),
                             Text(
-                              item.source == 'web' ? 'Dikirim dari Web' : 'Dikirim dari Aplikasi',
+                              item.source == 'web'
+                                  ? 'Dikirim dari Web'
+                                  : 'Dikirim dari Aplikasi',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -143,16 +158,34 @@ class _HistoryDetail extends StatefulWidget {
 
 class _HistoryDetailState extends State<_HistoryDetail> {
   VideoPlayerController? controller;
+  bool failed = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.record.videoUrl != null) {
-      controller =
-          VideoPlayerController.networkUrl(Uri.parse(widget.record.videoUrl!))
-            ..initialize().then((_) {
-              if (mounted) setState(() {});
-            });
+    if (widget.record.videoUrl?.isNotEmpty == true) _openVideo();
+  }
+
+  Future<void> _openVideo() async {
+    final url = widget.record.videoUrl!;
+    if (failed) setState(() => failed = false);
+    try {
+      final headers = await context
+          .read<ApiService>()
+          .authenticatedMediaHeaders(url);
+      if (!mounted) return;
+      final player = VideoPlayerController.networkUrl(
+        Uri.parse(url),
+        httpHeaders: headers,
+      );
+      controller = player;
+      await player.initialize().timeout(const Duration(seconds: 25));
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (!mounted) return;
+      controller?.dispose();
+      controller = null;
+      setState(() => failed = true);
     }
   }
 
@@ -233,14 +266,19 @@ class _HistoryDetailState extends State<_HistoryDetail> {
                 ),
               ),
             ),
-            if (record.videoUrl != null) ...[
+            if (record.videoUrl?.isNotEmpty == true) ...[
               const SizedBox(height: 18),
               const Text(
                 'Video bukti',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 10),
-              if (controller?.value.isInitialized == true)
+              if (failed)
+                LoadError(
+                  message: 'Video tidak dapat diputar.',
+                  onRetry: _openVideo,
+                )
+              else if (controller?.value.isInitialized == true)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: AspectRatio(

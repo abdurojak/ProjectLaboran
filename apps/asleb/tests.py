@@ -560,6 +560,7 @@ class AslebViewTests(TestCase):
         self.assertContains(response, 'data-camera-capture')
 
     def test_absensi_web_kedua_diizinkan_jika_jadwal_sudah_diabsen_melalui_mobile(self):
+        self.create_active_assignment()
         jadwal = self.create_active_schedule()
         modul = ModulPraktikum.objects.create(
             matkul=self.matkul,
@@ -591,6 +592,7 @@ class AslebViewTests(TestCase):
         self.assertFalse(AbsensiAsleb.objects.filter(asleb=self.asleb, jadwal=jadwal).exists())
 
     def test_absensi_web_menerima_modul_kedua_pada_jadwal_dan_tanggal_sama(self):
+        self.create_active_assignment()
         jadwal = self.create_active_schedule()
         modul = ModulPraktikum.objects.create(
             matkul=self.matkul, nomor=10, judul='Modul Berikutnya',
@@ -629,9 +631,9 @@ class AslebViewTests(TestCase):
                 self.assertEqual(response.status_code, 302)
         self.assertEqual(AbsensiAsleb.objects.filter(asleb=self.asleb, jadwal=jadwal).count(), 2)
         honor = HonorAsleb.objects.get(asleb=self.asleb, bulan=timezone.localdate().replace(day=1))
-        self.assertEqual(honor.total_pertemuan, 1)
+        self.assertEqual(honor.total_pertemuan, 2)
 
-    def test_honor_menghitung_tiga_bukti_satu_jadwal_hari_sebagai_satu_pertemuan(self):
+    def test_honor_web_menghitung_setiap_modul_berbeda_pada_jadwal_yang_sama(self):
         from .views import sync_honor_from_absensi
 
         jadwal = self.create_active_schedule()
@@ -643,7 +645,8 @@ class AslebViewTests(TestCase):
         sync_honor_from_absensi(absensi)
         self.assertEqual(AbsensiAsleb.objects.filter(asleb=self.asleb, jadwal=jadwal).count(), 3)
         honor = HonorAsleb.objects.get(asleb=self.asleb, bulan=timezone.localdate().replace(day=1))
-        self.assertEqual(honor.total_pertemuan, 1)
+        self.assertEqual(honor.total_pertemuan, 3)
+        self.assertEqual(honor.total_jam_terealisasi, 21)
 
     def test_laboran_dapat_menghapus_absensi_web_dan_honor_dihitung_ulang(self):
         jadwal = self.create_active_schedule()
@@ -1840,12 +1843,34 @@ class AslebViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'data-matkul-nav-filter-form')
         self.assertContains(response, 'data-matkul-nav-class-filter')
+        self.assertContains(response, 'data-matkul-mobile-select')
+        self.assertContains(response, 'data-matkul-mobile-empty')
         self.assertContains(response, 'data-matkul-nav-reset')
         self.assertContains(response, 'data-praktikum-main-column')
         self.assertContains(response, 'new ResizeObserver(syncMatkulNavHeight)')
         self.assertContains(response, "matkulFilterForm?.addEventListener('submit'")
+        self.assertContains(response, "matkulMobileSelect?.addEventListener('change'")
         self.assertContains(response, 'event.preventDefault()')
         self.assertNotContains(response, 'Terapkan Filter')
+
+    def test_panel_rekap_sesuai_matkul_dan_membatasi_akses_asisten(self):
+        self.login_asisten_for_matkul()
+        other = MataKuliahAsleb.objects.create(
+            kode='UI_OTHER', nama=self.matkul.nama, dosen=self.matkul.dosen, kelas='TIF-99',
+        )
+        PesertaPraktikum.objects.create(matkul=self.matkul, nim='0640020099', nama='Peserta Pertama')
+        PesertaPraktikum.objects.create(matkul=other, nim='0640020088', nama='Peserta Lain')
+        url = reverse('asleb:praktikum_mahasiswa_list')
+        response = self.client.get(url, {'panel': 'rekap', 'matkul': self.matkul.pk})
+        self.assertTemplateUsed(response, 'asleb/_praktikum_rekap.html')
+        self.assertNotContains(response, 'data-matkul-nav')
+        self.assertContains(response, f'data-selected-id="{self.matkul.pk}"')
+        self.assertContains(response, f'{reverse("asleb:praktikum_nilai_export")}?matkul={self.matkul.pk}')
+        self.assertContains(response, reverse('asleb:review_nilai_dosen', args=[self.matkul.pk]))
+        self.assertContains(response, 'Peserta Pertama')
+        self.assertNotContains(response, 'Peserta Lain')
+        for invalid in [other.pk, 'abc', '']:
+            self.assertEqual(self.client.get(url, {'panel': 'rekap', 'matkul': invalid}).status_code, 404)
 
     def test_asisten_dapat_menghapus_banyak_peserta_praktikum(self):
         self.login_asisten_for_matkul()
@@ -2341,13 +2366,19 @@ class AslebViewTests(TestCase):
             asleb=self.asleb,
             bulan=date(2026, 7, 1),
             total_pertemuan=3,
-            status='diproses',
+            status='dibayar',
+            tanggal_transfer=date(2026, 8, 1),
+            bukti_transfer='honor_asleb/test.png',
+            pic_transfer='Laboran',
         )
         honor_lain = HonorAsleb.objects.create(
             asleb=asleb_lain,
             bulan=date(2026, 7, 1),
             total_pertemuan=4,
-            status='diproses',
+            status='dibayar',
+            tanggal_transfer=date(2026, 8, 1),
+            bukti_transfer='honor_asleb/test.png',
+            pic_transfer='Laboran',
         )
         session = self.client.session
         session['pengguna_id'] = asisten_user.pk
@@ -3624,7 +3655,7 @@ class AslebViewTests(TestCase):
 
         self.assertTrue(form.is_valid(), form.errors)
 
-    def test_absensi_hanya_sekali_per_jadwal_hari_meski_modul_berbeda(self):
+    def test_absensi_maksimal_dua_modul_meski_jadwal_kelas_diubah(self):
         PendaftaranAsleb.objects.create(
             nama=self.asleb.nama,
             nim=self.asleb.nim,

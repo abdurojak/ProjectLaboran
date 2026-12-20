@@ -1,18 +1,18 @@
-import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/attendance.dart';
 import '../models/schedule.dart';
 import '../models/user_profile.dart';
-import '../services/api_exception.dart';
+import 'load_state.dart';
 import '../services/api_service.dart';
 
-class AttendanceProvider extends ChangeNotifier {
+class AttendanceProvider extends SessionNotifier {
   AttendanceProvider(this.api);
 
   final ApiService api;
-  bool loading = false;
-  String? error;
+  final dashboardState = LoadState();
+  final schedulesState = LoadState();
+  final historyState = LoadState();
   UserProfile? profile;
   List<String> courses = [];
   List<PraktikumSchedule> todaySchedules = [];
@@ -22,7 +22,7 @@ class AttendanceProvider extends ChangeNotifier {
   Map<String, dynamic>? honor;
 
   Future<void> loadDashboard() async {
-    await _guard(() async {
+    await dashboardState.run(notifyListeners, () async {
       final data = await api.dashboard();
       profile = UserProfile.fromJson(
         Map<String, dynamic>.from(data['profile'] as Map),
@@ -39,10 +39,14 @@ class AttendanceProvider extends ChangeNotifier {
     });
   }
 
-  Future<void> loadSchedules() async =>
-      _guard(() async => schedules = await api.schedules());
-  Future<void> loadHistory() async =>
-      _guard(() async => history = await api.history());
+  Future<void> loadSchedules() async => schedulesState.run(
+    notifyListeners,
+    () async => schedules = await api.schedules(),
+  );
+  Future<void> loadHistory() async => historyState.run(
+    notifyListeners,
+    () async => history = await api.history(),
+  );
 
   Future<Map<String, dynamic>> loadScheduleDetail(int id) =>
       api.scheduleDetail(id);
@@ -65,19 +69,5 @@ class AttendanceProvider extends ChangeNotifier {
     );
     await Future.wait([loadDashboard(), loadSchedules(), loadHistory()]);
     return record;
-  }
-
-  Future<void> _guard(Future<void> Function() action) async {
-    loading = true;
-    error = null;
-    notifyListeners();
-    try {
-      await action();
-    } on ApiException catch (exception) {
-      error = exception.message;
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
   }
 }

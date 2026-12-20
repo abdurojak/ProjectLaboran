@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/loan_item.dart';
 import '../providers/laboran_provider.dart';
+import '../widgets/state_views.dart';
 import '../widgets/labhub_loading.dart';
 import '../utils/app_theme.dart';
 
@@ -78,7 +79,7 @@ class _LaboranLoansScreenState extends State<LaboranLoansScreen> {
                 ],
               );
             }
-            if (state.loading && state.loans.isEmpty) {
+            if (state.loansState.loading && state.loans.isEmpty) {
               return const Padding(
                 padding: EdgeInsets.all(50),
                 child: Center(
@@ -86,8 +87,15 @@ class _LaboranLoansScreenState extends State<LaboranLoansScreen> {
                 ),
               );
             }
-            if (state.error != null && state.loans.isEmpty) {
-              return Center(child: Text(state.error!));
+            if (state.loansState.error != null) {
+              return Center(
+                child: SingleChildScrollView(
+                  child: LoadError(
+                    message: state.loansState.error!,
+                    onRetry: state.loadLoans,
+                  ),
+                ),
+              );
             }
             if (visible.isEmpty) {
               return const Padding(

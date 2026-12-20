@@ -128,7 +128,14 @@ class PengirimanNilaiDosenTests(TestCase):
         self.login(self.laboran_lain)
         self.assertEqual(self.client.get(url).context['arsip_count'], 0)
         self.login(self.asisten)
-        self.assertNotEqual(self.client.get(url).status_code, 200)
+        own_archives = self.client.get(url)
+        self.assertEqual(own_archives.status_code, 200)
+        self.assertEqual(own_archives.context['arsip_count'], 0)
+        self.assertNotContains(own_archives, 'Mata Kuliah Arsip 07')
+        other_archive = searched.context['arsip_page'].object_list[0]
+        for action in ('detail', 'download'):
+            other_url = reverse(f'asleb:praktikum_nilai_arsip_{action}', args=[other_archive.pk])
+            self.assertEqual(self.client.get(other_url).status_code, 404)
 
     def test_backfill_arsip_periode_lama_tidak_menggandakan_rekap(self):
         self.periode.selesai = timezone.localdate() - timedelta(days=1)

@@ -66,7 +66,7 @@
             <p class="mt-2 text-sm text-slate-500">{{ formula_note }}</p>
         </div>
         <div class="honor-page-actions flex w-full flex-wrap gap-3 lg:w-auto lg:justify-end">
-            {% if not is_asisten_lab %}<a class="btn-secondary" href="{% url 'asleb:honor_batches' %}?bulan={{ selected_bulan }}"><i data-lucide="wallet" class="h-4 w-4"></i>Batch Pembayaran</a>{% endif %}
+            {% if not is_asisten_lab %}<a class="btn-secondary" href="{% url 'asleb:honor_batches' %}?bulan={{ action_bulan }}"><i data-lucide="wallet" class="h-4 w-4"></i>Batch Pembayaran</a>{% endif %}
             {% if is_admin or is_laboran %}
             <a class="btn-primary bg-emerald-700 hover:bg-emerald-800 shadow-emerald-900/20" href="{% url 'asleb:honor_export_excel' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" data-no-global-loading="true" data-no-page-transition="true">
                 <i data-lucide="file-spreadsheet" class="h-4 w-4"></i>
@@ -75,7 +75,7 @@
             {% if is_laboran %}
             <form method="get" action="{% url 'asleb:honor_proofs_download_all' %}" class="flex min-w-0 flex-col gap-2 sm:flex-row" data-no-global-loading="true">
                 <label for="id_bulan_bukti_rar" class="sr-only">Bulan bukti transfer</label>
-                <input id="id_bulan_bukti_rar" name="bulan" type="month" value="{{ selected_bulan }}" required class="min-w-0 sm:w-40">
+                <input id="id_bulan_bukti_rar" name="bulan" type="month" value="{{ action_bulan }}" required class="min-w-0 sm:w-40">
                 <button type="submit" class="btn-secondary whitespace-nowrap" data-no-page-transition="true">
                     <i data-lucide="archive-restore" class="h-4 w-4"></i>
                     <span>Download Bukti RAR</span>
@@ -91,7 +91,7 @@
                 <span>Generate Surat</span>
             </a>
             {% endif %}
-            {% if is_admin or is_laboran %}
+            {% if is_admin or is_laboran %}{% if selected_bulan != 'semua' %}
             <form method="post" action="{% url 'asleb:honor_auto_assign_transfers' %}">
                 {% csrf_token %}
                 <input type="hidden" name="bulan" value="{{ selected_bulan }}">
@@ -100,7 +100,7 @@
                     <span>Bagi Rata TF</span>
                 </button>
             </form>
-            {% endif %}
+            {% endif %}{% endif %}
             {% if is_admin %}
             <a class="btn-primary bg-violet-700 hover:bg-violet-800 shadow-violet-900/20" href="{% url 'asleb:honor_create' %}">
                 <i data-lucide="plus" class="h-4 w-4"></i>
@@ -191,6 +191,12 @@
     </details>
     {% endif %}
 
+    {% if archived_pending_count %}
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+        <div><p class="font-black text-amber-900">{{ archived_pending_count }} rekap honor lama masih berstatus diproses</p><p class="mt-1 text-sm text-amber-800">Periksa seluruh bulan, termasuk honor periode yang telah berakhir.</p></div>
+        <a class="btn-secondary gap-2" href="{% url 'asleb:honor_list' %}?bulan=semua&amp;status=diproses"><i data-lucide="history" class="h-4 w-4"></i>Lihat rekap belum dibayar</a>
+    </div>
+    {% endif %}
     <form id="honor-filter-form" method="get" class="surface-card grid gap-4 p-5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_180px_180px_auto] xl:items-end">
         <div>
             <label for="id_q">Cari aslab</label>
@@ -198,7 +204,10 @@
         </div>
         <div>
             <label for="id_bulan">Bulan</label>
-            <input id="id_bulan" name="bulan" type="month" value="{{ selected_bulan }}">
+            <select id="id_bulan" name="bulan">
+                <option value="semua" {% if selected_bulan == 'semua' %}selected{% endif %}>Semua bulan</option>
+                {% for value, label in honor_months %}<option value="{{ value }}" {% if selected_bulan == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
         </div>
         <div>
             <label for="id_status">Status</label>
@@ -466,7 +475,6 @@
         const searchInput = document.getElementById('id_q');
         const bulanInput = document.getElementById('id_bulan');
         const statusSelect = document.getElementById('id_status');
-        const loadedMonth = bulanInput.value;
         const normalize = value => value.toLocaleLowerCase('id-ID').trim();
         const filter = function () {
             const query = normalize(searchInput.value);
@@ -481,15 +489,8 @@
             if (empty) empty.hidden = visible !== 0;
         };
         const loadMonth = function () {
-            searchInput.disabled = true;
-            statusSelect.disabled = true;
             form.submit();
         };
-        form.addEventListener('submit', function (event) {
-            event.preventDefault();
-            if (bulanInput.value !== loadedMonth) loadMonth();
-            else filter();
-        });
         form.addEventListener('reset', function () { requestAnimationFrame(filter); });
         searchInput.addEventListener('input', filter);
         statusSelect.addEventListener('change', filter);

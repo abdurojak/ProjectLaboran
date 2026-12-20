@@ -30,14 +30,16 @@ class _AuthenticatedNetworkImageState extends State<AuthenticatedNetworkImage> {
   @override
   void initState() {
     super.initState();
-    _headers = context.read<ApiService>().authenticatedMediaHeaders();
+    _headers = context.read<ApiService>().authenticatedMediaHeaders(widget.url);
   }
 
   @override
   void didUpdateWidget(covariant AuthenticatedNetworkImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
-      _headers = context.read<ApiService>().authenticatedMediaHeaders();
+      _headers = context.read<ApiService>().authenticatedMediaHeaders(
+        widget.url,
+      );
     }
   }
 
@@ -46,6 +48,14 @@ class _AuthenticatedNetworkImageState extends State<AuthenticatedNetworkImage> {
     return FutureBuilder<Map<String, String>>(
       future: _headers,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return widget.errorBuilder?.call(
+                context,
+                snapshot.error!,
+                snapshot.stackTrace,
+              ) ??
+              const Icon(Icons.broken_image_outlined);
+        }
         if (!snapshot.hasData) {
           return SizedBox(
             width: widget.width,
@@ -103,7 +113,9 @@ class _AuthenticatedCircleAvatarState extends State<AuthenticatedCircleAvatar> {
   void _loadHeaders() {
     _headers = widget.imageUrl == null
         ? null
-        : context.read<ApiService>().authenticatedMediaHeaders();
+        : context.read<ApiService>().authenticatedMediaHeaders(
+            widget.imageUrl!,
+          );
   }
 
   @override

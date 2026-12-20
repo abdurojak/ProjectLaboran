@@ -17,6 +17,7 @@ class ChatPushService {
   StreamSubscription<RemoteMessage>? opened;
   StreamSubscription<String>? refreshed;
   String? token;
+  bool _disposed = false;
 
   static bool get configured => Firebase.apps.isNotEmpty;
 
@@ -25,8 +26,11 @@ class ChatPushService {
     await ChatNotifications.configureChannels();
     final messaging = FirebaseMessaging.instance;
     await messaging.requestPermission();
+    if (_disposed) return;
     token = await messaging.getToken();
+    if (_disposed) return;
     if (token != null) await _register(token!);
+    if (_disposed) return;
     preferences.addListener(_updateSound);
     refreshed = messaging.onTokenRefresh.listen((value) {
       token = value;
@@ -36,7 +40,9 @@ class ChatPushService {
       if (message.data['type'] != 'chat') return;
       ChatNotifications.showMessage(
         id: int.tryParse(message.data['message_id'] ?? '') ?? message.hashCode,
-        sender: message.notification?.title?.replaceFirst('Pesan dari ', '') ?? 'pengguna',
+        sender:
+            message.notification?.title?.replaceFirst('Pesan dari ', '') ??
+            'pengguna',
         sound: preferences.sound,
       );
     });
@@ -44,12 +50,15 @@ class ChatPushService {
       if (message.data['type'] == 'chat') openChat();
     });
     final initial = await messaging.getInitialMessage();
-    if (initial?.data['type'] == 'chat') openChat();
+    if (!_disposed && initial?.data['type'] == 'chat') openChat();
   }
 
   Future<void> _register(String value) async {
     try {
-      await api.registerPushDevice(value, preferences.sound.name.replaceFirst('defaultSound', 'default'));
+      await api.registerPushDevice(
+        value,
+        preferences.sound.name.replaceFirst('defaultSound', 'default'),
+      );
     } catch (_) {
       // Login and chat remain usable if FCM or network registration is unavailable.
     }
@@ -60,6 +69,7 @@ class ChatPushService {
   }
 
   void dispose() {
+    _disposed = true;
     preferences.removeListener(_updateSound);
     foreground?.cancel();
     opened?.cancel();

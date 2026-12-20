@@ -14,6 +14,7 @@ tmp/
 labhub.env
 license.key
 *.license
+!apps/core/static/core/vendor/*.LICENSE
 staticfiles/
 media/
 hatch-pet-runs

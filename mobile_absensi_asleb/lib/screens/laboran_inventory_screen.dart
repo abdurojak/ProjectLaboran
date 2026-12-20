@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../models/inventory_item.dart';
 import '../providers/laboran_provider.dart';
+import '../widgets/state_views.dart';
 import '../utils/app_theme.dart';
 import '../widgets/labhub_loading.dart';
 import '../widgets/authenticated_network_image.dart';
@@ -146,7 +147,7 @@ class _LaboranInventoryScreenState extends State<LaboranInventoryScreen> {
                 ],
               );
             }
-            if (state.loading && state.inventory.isEmpty) {
+            if (state.inventoryState.loading && state.inventory.isEmpty) {
               return const Padding(
                 padding: EdgeInsets.all(50),
                 child: Center(
@@ -154,8 +155,15 @@ class _LaboranInventoryScreenState extends State<LaboranInventoryScreen> {
                 ),
               );
             }
-            if (state.error != null && state.inventory.isEmpty) {
-              return Center(child: Text(state.error!));
+            if (state.inventoryState.error != null) {
+              return Center(
+                child: SingleChildScrollView(
+                  child: LoadError(
+                    message: state.inventoryState.error!,
+                    onRetry: state.loadInventory,
+                  ),
+                ),
+              );
             }
             if (items.isEmpty) {
               return const Padding(

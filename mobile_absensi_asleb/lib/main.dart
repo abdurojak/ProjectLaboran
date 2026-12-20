@@ -38,8 +38,6 @@ class LabHubApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => AuthProvider(api, storage)..restoreSession(),
         ),
-        ChangeNotifierProvider(create: (_) => AttendanceProvider(api)),
-        ChangeNotifierProvider(create: (_) => LaboranProvider(api)),
         ChangeNotifierProvider(create: (_) => ThemeProvider()..load()),
         ChangeNotifierProvider(
           create: (_) => ChatNotificationProvider()..load(),
@@ -52,6 +50,18 @@ class LabHubApp extends StatelessWidget {
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: theme.mode,
+          builder: (context, navigator) => Selector<AuthProvider, int?>(
+            selector: (_, auth) => auth.user?.id,
+            builder: (_, userId, child) => MultiProvider(
+              key: ValueKey(userId),
+              providers: [
+                ChangeNotifierProvider(create: (_) => AttendanceProvider(api)),
+                ChangeNotifierProvider(create: (_) => LaboranProvider(api)),
+              ],
+              child: child,
+            ),
+            child: navigator,
+          ),
           home: AppVersionGate(api: api),
         ),
       ),

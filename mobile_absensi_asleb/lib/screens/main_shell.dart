@@ -28,6 +28,17 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int index = 0;
+  final Set<int> visited = {0};
+
+  void _select(int value) {
+    if (!mounted || index == value) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      visited.add(value);
+      index = value;
+    });
+  }
+
   Timer? chatStatusTimer;
   int? lastUnreadCount;
   int lastMessageId = 0;
@@ -116,10 +127,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _openChat() {
     if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const PeerChatScreen()),
-    );
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      _select(context.read<AuthProvider>().user?.role == 'mahasiswa' ? 2 : 3);
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const PeerChatScreen()),
+      );
+    }
   }
 
   Future<void> _confirmLogout() async {
@@ -155,117 +170,108 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final role = context.watch<AuthProvider>().user?.role;
     final isLaboran = role == 'laboran';
     final isMahasiswa = role == 'mahasiswa';
-    final screens = isLaboran
-        ? const [
-            LaboranDashboardScreen(),
-            LaboranInventoryScreen(),
-            LaboranLoansScreen(),
-            PeerChatScreen(),
-            ProfileScreen(),
-          ]
-        : isMahasiswa
-        ? const [
-            MahasiswaHomeScreen(),
-            StudentQrScreen(),
-            PeerChatScreen(),
-            ProfileScreen(),
-          ]
-        : const [
-            DashboardScreen(),
-            ScheduleListScreen(),
-            HistoryScreen(),
-            PeerChatScreen(),
-            ProfileScreen(),
-          ];
-    final destinations = isLaboran
-        ? const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Beranda',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2),
-              label: 'Inventaris',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.swap_horiz_outlined),
-              selectedIcon: Icon(Icons.swap_horiz),
-              label: 'Pinjam',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline),
-              selectedIcon: Icon(Icons.chat_bubble),
-              label: 'Chat',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profil',
-            ),
-          ]
-        : isMahasiswa
-        ? const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Beranda',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.qr_code_2),
-              label: 'QR Absen',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline),
-              selectedIcon: Icon(Icons.chat_bubble),
-              label: 'Chat',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profil',
-            ),
-          ]
-        : const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Beranda',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.event_note_outlined),
-              selectedIcon: Icon(Icons.event_note),
-              label: 'Jadwal',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_outlined),
-              selectedIcon: Icon(Icons.history),
-              label: 'Riwayat',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline),
-              selectedIcon: Icon(Icons.chat_bubble),
-              label: 'Chat',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profil',
-            ),
-          ];
+    final count = lastUnreadCount ?? 0;
+    final screens = <Widget>[
+      if (isLaboran)
+        LaboranDashboardScreen(
+          onInventory: () => _select(1),
+          onLoans: () => _select(2),
+        )
+      else if (isMahasiswa)
+        MahasiswaHomeScreen(onOpenQr: () => _select(1))
+      else
+        const DashboardScreen(),
+      if (isLaboran) ...[
+        const LaboranInventoryScreen(),
+        const LaboranLoansScreen(),
+      ] else if (isMahasiswa)
+        const StudentQrScreen()
+      else ...[
+        const ScheduleListScreen(),
+        const HistoryScreen(),
+      ],
+      const PeerChatScreen(),
+      const ProfileScreen(),
+    ];
+    final destinations = [
+      const NavigationDestination(
+        icon: Icon(Icons.home_outlined),
+        selectedIcon: Icon(Icons.home),
+        label: 'Beranda',
+      ),
+      if (isLaboran) ...[
+        const NavigationDestination(
+          icon: Icon(Icons.inventory_2_outlined),
+          selectedIcon: Icon(Icons.inventory_2),
+          label: 'Inventaris',
+        ),
+        const NavigationDestination(
+          icon: Icon(Icons.swap_horiz_rounded),
+          label: 'Pinjam',
+        ),
+      ] else if (isMahasiswa)
+        const NavigationDestination(
+          icon: Icon(Icons.qr_code_2),
+          label: 'QR Absen',
+        )
+      else ...[
+        const NavigationDestination(
+          icon: Icon(Icons.event_note_outlined),
+          selectedIcon: Icon(Icons.event_note),
+          label: 'Jadwal',
+        ),
+        const NavigationDestination(
+          icon: Icon(Icons.history),
+          label: 'Riwayat',
+        ),
+      ],
+      NavigationDestination(
+        icon: Badge.count(
+          count: count,
+          isLabelVisible: count > 0,
+          child: const Icon(Icons.forum_outlined),
+        ),
+        selectedIcon: Badge.count(
+          count: count,
+          isLabelVisible: count > 0,
+          child: const Icon(Icons.forum),
+        ),
+        label: 'Chat',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.person_outline),
+        selectedIcon: Icon(Icons.person),
+        label: 'Profil',
+      ),
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) {
-          _confirmLogout();
+          if (index != 0) {
+            _select(0);
+          } else {
+            _confirmLogout();
+          }
         }
       },
       child: Scaffold(
-        body: IndexedStack(index: index, children: screens),
+        body: IndexedStack(
+          index: index,
+          children: [
+            for (final (i, screen) in screens.indexed)
+              if (i == index ||
+                  (visited.contains(i) &&
+                      screen is! StudentQrScreen &&
+                      screen is! PeerChatScreen))
+                screen
+              else
+                const SizedBox.shrink(),
+          ],
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: index,
-          onDestinationSelected: (value) => setState(() => index = value),
+          onDestinationSelected: _select,
           destinations: destinations,
         ),
       ),

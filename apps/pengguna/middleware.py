@@ -16,6 +16,10 @@ class PenggunaLoginRequiredMiddleware:
     }
     ADMIN_ALLOWED_NAMESPACES = {'core', 'dashboard', 'kalender', 'pengguna', 'ruangan'}
     MAHASISWA_ALLOWED_NAMESPACES = {'core', 'dashboard', 'peminjaman', 'jadwal', 'pengguna', 'ruangan'}
+    ASLEB_HISTORY_URLS = {
+        'honor_list', 'praktikum_mahasiswa_list', 'praktikum_nilai_arsip_list',
+        'praktikum_nilai_arsip_detail', 'praktikum_nilai_arsip_download',
+    }
     MAHASISWA_ALLOWED_ASLEB_URLS = {
         'qr_mahasiswa',
         'qr_mahasiswa_image',
@@ -63,6 +67,9 @@ class PenggunaLoginRequiredMiddleware:
         'praktikum_mahasiswa_list',
         'praktikum_nilai',
         'praktikum_nilai_export',
+        'praktikum_nilai_arsip_list',
+        'praktikum_nilai_arsip_detail',
+        'praktikum_nilai_arsip_download',
         'review_nilai_dosen',
         'submit_nilai_dosen',
         'praktikum_peserta_create',
@@ -407,6 +414,9 @@ class PenggunaLoginRequiredMiddleware:
             return resolved.url_name in self.MAHASISWA_ALLOWED_KALENDER_URLS
 
         if namespace == 'asleb':
+            if resolved.url_name in self.ASLEB_HISTORY_URLS:
+                from apps.asleb.services import can_access_asleb_history
+                return can_access_asleb_history(pengguna)
             return resolved.url_name in self.MAHASISWA_ALLOWED_ASLEB_URLS
 
         if namespace != 'pengguna':

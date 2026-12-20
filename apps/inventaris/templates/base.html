@@ -45,120 +45,9 @@
         }());
     </script>
     <link rel="icon" type="image/png" href="{% static 'core/img/labhub-logo.png' %}">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        brand: {
-                            50: '#eefcfb',
-                            100: '#d5f5f3',
-                            200: '#afebe8',
-                            300: '#79d9d7',
-                            400: '#42c0c4',
-                            500: '#20a4ab',
-                            600: '#13838c',
-                            700: '#116971',
-                            800: '#11545b',
-                            900: '#11474d'
-                        }
-                    },
-                    boxShadow: {
-                        soft: '0 18px 45px rgba(17, 71, 77, 0.10)'
-                    }
-                }
-            }
-        };
-    </script>
+    <link rel="stylesheet" href="{% static 'core/css/labhub.min.css' %}?v=1">
+    <script src="{% static 'core/vendor/lucide.min.js' %}?v=0.468.0"></script>
     {% block extra_head %}{% endblock %}
-    <style type="text/tailwindcss">
-        @layer base {
-            body {
-                @apply overflow-x-hidden bg-white text-slate-800 antialiased;
-            }
-            label {
-                @apply mb-2 block text-sm font-semibold text-slate-700;
-            }
-            input, select, textarea {
-                @apply w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm outline-none transition focus:border-brand-400 focus:ring-4 focus:ring-brand-100;
-            }
-            textarea {
-                @apply min-h-32;
-            }
-            table {
-                @apply w-full border-collapse;
-            }
-            th {
-                @apply border-b border-slate-200 px-5 py-4 text-left text-sm font-semibold text-slate-500;
-            }
-            td {
-                @apply border-b border-slate-100 px-5 py-4 text-sm text-slate-700;
-            }
-        }
-
-        @layer components {
-            .btn-primary {
-                @apply inline-flex items-center justify-center rounded-2xl bg-brand-700 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-900/15 transition hover:bg-brand-800;
-            }
-            .btn-secondary {
-                @apply inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50;
-            }
-            .surface-card {
-                @apply rounded-[28px] border border-slate-200 bg-white shadow-soft;
-            }
-            .lucide-icon {
-                @apply h-5 w-5;
-            }
-        }
-        @media (max-width: 767px) {
-            [data-mobile-card-table] {
-                display: block !important;
-                width: 100% !important;
-                min-width: 0 !important;
-                max-width: 100% !important;
-                border-radius: 0 !important;
-                overflow: visible !important;
-            }
-
-            [data-mobile-card-table] thead { display: none !important; }
-            [data-mobile-card-table] tbody { display: grid !important; gap: 0.75rem; padding: 0.75rem; }
-            [data-mobile-card-table] tbody tr {
-                display: block !important;
-                min-width: 0;
-                overflow: hidden;
-                border: 1px solid var(--dashboard-border-soft, #e2e8f0);
-                border-radius: 1rem;
-                background: var(--dashboard-surface-bg, #fff);
-            }
-            [data-mobile-card-table] tbody tr.hidden { display: none !important; }
-            [data-mobile-card-table] tbody td {
-                display: grid !important;
-                grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
-                gap: 0.5rem;
-                min-width: 0;
-                max-width: 100%;
-                padding: 0.65rem 0.75rem !important;
-                border-bottom: 1px solid var(--dashboard-border-soft, #e2e8f0);
-                overflow-wrap: anywhere;
-                white-space: normal !important;
-            }
-            [data-mobile-card-table] tbody td:last-child { border-bottom: 0; }
-            [data-mobile-card-table] tbody td::before {
-                content: attr(data-mobile-label);
-                min-width: 0;
-                color: #64748b;
-                font-size: 0.75rem;
-                font-weight: 700;
-            }
-            [data-mobile-card-table] tbody td[colspan] { display: block !important; }
-            [data-mobile-card-table] tbody td[colspan]::before { content: none; }
-            [data-mobile-card-table] tbody td > * { min-width: 0; max-width: 100%; }
-            [data-mobile-card-table] tbody td a,
-            [data-mobile-card-table] tbody td button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-        }
-    </style>
     <style>
         :root {
             --page-bg: #ffffff;
@@ -226,7 +115,7 @@
             --dashboard-scrollbar-thumb: rgba(15, 23, 42, 0.14);
             --dashboard-scrollbar-thumb-hover: rgba(15, 118, 110, 0.30);
             --dashboard-scrollbar-thumb-active: rgba(15, 118, 110, 0.42);
-            --topbar-panel-bg: rgba(255, 255, 255, 0.58);
+            --topbar-panel-bg: #f8fcfc;
             --topbar-panel-border: rgba(255, 255, 255, 0.55);
             --topbar-panel-shadow: 0 18px 44px rgba(15, 23, 42, 0.10);
             --topbar-brand-bg: rgba(255, 255, 255, 0.46);
@@ -318,7 +207,7 @@
             --dashboard-scrollbar-thumb: rgba(191, 219, 254, 0.14);
             --dashboard-scrollbar-thumb-hover: rgba(224, 242, 254, 0.32);
             --dashboard-scrollbar-thumb-active: rgba(224, 242, 254, 0.44);
-            --topbar-panel-bg: rgba(15, 23, 42, 0.82);
+            --topbar-panel-bg: #0f172a;
             --topbar-panel-border: rgba(148, 163, 184, 0.14);
             --topbar-panel-shadow: 0 18px 44px rgba(2, 6, 23, 0.18);
             --topbar-brand-bg: rgba(15, 23, 42, 0.30);
@@ -1474,12 +1363,23 @@
                 padding: 0.75rem 1rem !important;
             }
 
-            input,
+            input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
             select,
             textarea {
                 min-height: 2.75rem;
-                border-radius: 1rem !important;
-                padding: 0.75rem 1rem !important;
+                border-radius: .75rem !important;
+                padding: .75rem 1rem;
+                min-width: 0;
+                max-width: 100%;
+                font-size: 1rem;
+            }
+
+            [data-app-content] input:is(.pl-9, .pl-10, .pl-11, .pl-12, .pl-14) {
+                padding-left: 3rem !important;
+            }
+
+            [data-app-content] input:is(.pr-9, .pr-10, .pr-11, .pr-12, .pr-14) {
+                padding-right: 3rem !important;
             }
 
             table {
@@ -1609,8 +1509,7 @@
             }
 
             body:has([data-app-content]) .labhub-topbar .labhub-topbar-subtitle {
-                max-width: 7rem !important;
-                font-size: 0.68rem !important;
+                display: none !important;
             }
 
             body:has([data-app-content]) .labhub-topbar [aria-label="Buka notifikasi"],
@@ -2469,18 +2368,6 @@
         </a>
     </div>
     {% else %}
-    <div class="fixed bottom-8 right-1 z-[80] sm:bottom-16 sm:right-2 md:bottom-7 md:right-7" data-help-floating>
-        <a href="{% url 'kalender:notifikasi_list' %}" class="labbot-pet__bubble block p-4" data-labbot-pet-bubble aria-live="polite">
-            <span class="labbot-pet__bubble-title block text-xs font-black uppercase tracking-[0.16em]">LabBot</span>
-            <span class="labbot-pet__bubble-message mt-1 block text-sm font-semibold leading-5" data-labbot-pet-bubble-message>Ada pembaruan baru.</span>
-        </a>
-        <button type="button" class="group relative inline-flex items-end justify-center transition" data-help-dialog-open data-labbot-pet aria-label="Buka chat bantuan" title="Chat Bantuan">
-            <span class="labbot-pet__shadow" aria-hidden="true"></span>
-            <canvas class="labbot-pet__sprite" data-labbot-pet-sprite width="192" height="208" aria-hidden="true"></canvas>
-            <i data-lucide="message-circle-question-mark" data-help-mobile-icon class="hidden h-5 w-5" aria-hidden="true"></i>
-            <span class="sr-only">Buka chat bantuan</span>
-        </button>
-    </div>
 
     <div class="fixed inset-0 z-[70] hidden items-end justify-center bg-slate-950/45 p-4 sm:items-center" data-help-dialog data-help-user-name="{{ current_pengguna.nama_pengguna|default:'Pengguna' }}">
         <div class="surface-card flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden">
@@ -2541,7 +2428,7 @@
     {% endif %}
     {% block extra_script %}{% endblock %}
     <script>
-        lucide.createIcons();
+        window.lucide?.createIcons();
         document.addEventListener('DOMContentLoaded', function () {
             function labelMobileCardTables(root) {
                 const scope = root || document;
@@ -3047,7 +2934,15 @@
                 const spriteContext = labbotPetSprite.getContext ? labbotPetSprite.getContext('2d') : null;
                 const spriteSheet = new Image();
                 spriteSheet.decoding = 'async';
-                spriteSheet.src = "{% static 'core/img/labbot-spritesheet.png' %}";
+                spriteSheet.fetchPriority = 'low';
+                const showSprite = window.matchMedia('(min-width: 641px)');
+                function loadSprite() {
+                    if (showSprite.matches && !spriteSheet.src) {
+                        spriteSheet.src = "{% static 'core/img/labbot-spritesheet.png' %}";
+                    }
+                }
+                showSprite.addEventListener('change', loadSprite);
+                loadSprite();
                 const frame = {
                     column: 0,
                     row: 0,

@@ -13,7 +13,6 @@
 
     @media (min-width: 1180px) {
         .praktikum-shell {
-            grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
             align-items: stretch;
         }
     }
@@ -22,7 +21,12 @@
         display: flex;
         flex-direction: column;
         align-self: stretch;
+        min-width: 0;
         overflow: hidden;
+    }
+
+    .matkul-mobile-picker {
+        display: none;
     }
 
     .matkul-nav-list {
@@ -43,73 +47,71 @@
         }
     }
 
+    @media (max-width: 1179px) {
+        .matkul-mobile-picker {
+            display: block;
+        }
+
+        .matkul-nav-list {
+            display: none;
+        }
+    }
+
     .matkul-nav-item {
         display: block;
-        position: relative;
-        border-radius: 1.4rem;
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        padding: 1.05rem;
-        transition: 180ms ease;
-        background: rgba(255, 255, 255, 0.9);
-        overflow: hidden;
+        border: 1px solid rgba(148, 163, 184, .28);
+        border-radius: 8px;
+        padding: .875rem;
+        overflow-wrap: anywhere;
+        transition: background-color 120ms, border-color 120ms;
     }
 
-    .matkul-nav-item:hover {
-        transform: translateY(-1px);
-        border-color: rgba(45, 212, 191, 0.3);
-        box-shadow: 0 18px 32px -24px rgba(15, 23, 42, 0.35);
-    }
-
+    .matkul-nav-item.hidden { display: none !important; }
+    .matkul-nav-item:hover, .matkul-nav-item:focus-visible { border-color: #0d9488; }
     .matkul-nav-item.is-active {
-        border-color: rgba(20, 184, 166, 0.34);
-        background: linear-gradient(135deg, rgba(240, 253, 250, 0.96), rgba(236, 254, 255, 0.92));
-        box-shadow: 0 22px 44px -28px rgba(13, 148, 136, 0.42);
+        border-color: #0d9488;
+        background: #f0fdfa;
+        box-shadow: inset 3px 0 #0d9488;
     }
-
-    .matkul-nav-item.is-active::before {
-        content: "";
-        position: absolute;
-        bottom: 1.1rem;
-        left: 0.95rem;
-        top: 1.1rem;
-        width: 4px;
-        border-radius: 999px;
-        background: linear-gradient(180deg, #2dd4bf, #2563eb);
-        box-shadow: 0 0 18px rgba(45, 212, 191, 0.45);
+    .matkul-nav-title { line-height: 1.35; }
+    .matkul-nav-list { scrollbar-width: thin; }
+    .matkul-nav-list > * + * { margin-top: .5rem; }
+    .matkul-nav-item .matkul-nav-meta { letter-spacing: 0; }
+    .matkul-nav-item .matkul-nav-footer {
+        display: flex;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-top: .625rem;
+        font-size: .8125rem;
     }
-
-    .matkul-nav-item-content {
-        position: relative;
-        z-index: 1;
+    .matkul-nav-item .matkul-nav-footer span {
+        display: inline-flex;
+        align-items: center;
+        gap: .375rem;
+    }
+    .matkul-nav [data-matkul-feedback]:not(:empty) { margin-top: .75rem; }
+    .praktikum-main-column[aria-busy] { opacity: .55; }
+    .praktikum-main-column [data-rekap-filter-form] { width: 100%; }
+    .praktikum-main-column [data-rekap-filter-form] :is(select, input) {
+        flex: 1 1 14rem;
         min-width: 0;
-    }
-
-    .matkul-nav-item.is-active .matkul-nav-item-content {
-        padding-left: 0.7rem;
-    }
-
-    .matkul-nav-title {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        overflow: hidden;
-        line-height: 1.2;
-        word-break: normal;
-    }
-
-    .matkul-nav-meta {
-        display: block;
         max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
-
-    .matkul-focus-badge {
-        border: 1px solid rgba(16, 185, 129, 0.28);
-        background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(45, 212, 191, 0.18));
-        color: #047857;
-        box-shadow: 0 12px 22px -18px rgba(5, 150, 105, 0.75);
+    .praktikum-shell { grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 1180px) {
+        .praktikum-shell { grid-template-columns: 300px minmax(0, 1fr); }
+        .matkul-nav {
+            position: sticky;
+            top: 6.5rem;
+            min-height: 30rem;
+            max-height: max(30rem, calc(100dvh - 8rem));
+            align-self: start;
+        }
+        .matkul-nav [data-matkul-nav-filter-form] { grid-template-columns: minmax(0, 1fr); }
+        .matkul-nav [data-matkul-nav-reset] { grid-column: auto; }
+    }
+    @media (max-height: 620px) {
+        .matkul-nav { position: static; }
     }
 
     .matkul-stat-chip {
@@ -155,48 +157,15 @@
         color: #64748b;
     }
 
-    .praktikum-count-chip {
-        display: inline-flex;
-        align-items: center;
-        border-radius: 999px;
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        background: rgba(248, 250, 252, 0.92);
-        color: #334155;
-        font-weight: 900;
-    }
-
-    .praktikum-hero {
-        position: relative;
-        overflow: hidden;
-        transition: opacity 160ms ease, transform 160ms ease;
-    }
-
-    .praktikum-hero::after {
-        content: "";
-        position: absolute;
-        inset: auto -12% -35% auto;
-        width: 260px;
-        height: 260px;
-        border-radius: 999px;
-        background: radial-gradient(circle, rgba(45, 212, 191, 0.14), transparent 65%);
-        pointer-events: none;
-    }
-
     html[data-theme="dark"] .matkul-nav-item {
         border-color: rgba(148, 163, 184, 0.12);
         background: rgba(15, 23, 42, 0.74);
     }
 
     html[data-theme="dark"] .matkul-nav-item.is-active {
-        border-color: rgba(45, 212, 191, 0.3);
-        background: linear-gradient(135deg, rgba(13, 148, 136, 0.18), rgba(15, 23, 42, 0.92));
-        box-shadow: 0 24px 48px -30px rgba(20, 184, 166, 0.28);
-    }
-
-    html[data-theme="dark"] .matkul-focus-badge {
-        border-color: rgba(94, 234, 212, 0.28);
-        background: linear-gradient(135deg, rgba(20, 184, 166, 0.22), rgba(37, 99, 235, 0.18));
-        color: #99f6e4;
+        border-color: #2dd4bf;
+        background: rgba(20, 184, 166, .12);
+        box-shadow: inset 3px 0 #2dd4bf;
     }
 
     html[data-theme="dark"] .matkul-stat-chip {
@@ -235,11 +204,7 @@
         color: #94a3b8;
     }
 
-    html[data-theme="dark"] .praktikum-count-chip {
-        border-color: rgba(148, 163, 184, 0.18);
-        background: rgba(15, 23, 42, 0.64);
-        color: #cbd5e1;
-    }
+
 
     .participant-modal {
         bottom: 0;
@@ -367,7 +332,7 @@
             <p class="mt-2 text-sm text-slate-500">Peserta otomatis tersedia pada setiap modul di mata kuliah masing-masing.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <a class="btn-primary gap-2" href="{% url 'asleb:praktikum_nilai_export' %}{% if rekap_matkul %}?matkul={{ rekap_matkul.pk }}{% endif %}" data-download-rekap>
+            <a class="btn-primary gap-2" href="{% url 'asleb:praktikum_nilai_export' %}{% if rekap_matkul %}?matkul={{ rekap_matkul.pk }}{% endif %}" data-no-global-loading="true" data-download-rekap>
                 <i data-lucide="download" class="h-4 w-4" data-download-icon></i>
                 <svg class="hidden h-4 w-4 animate-spin" data-download-spinner viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
                 <span data-download-label>Download Rekap Nilai</span>
@@ -384,7 +349,7 @@
         <div class="surface-card p-5"><p class="text-xs font-black uppercase tracking-wider text-slate-400">Total Mahasiswa</p><div class="mt-2 text-3xl font-black text-slate-900">{{ rekap_summary.total_mahasiswa }}</div></div>
         <div class="surface-card p-5"><p class="text-xs font-black uppercase tracking-wider text-slate-400">Mata Kuliah</p><div class="mt-2 text-3xl font-black text-brand-700">{{ rekap_summary.jumlah_matkul }}</div></div>
         <div class="surface-card p-5"><p class="text-xs font-black uppercase tracking-wider text-slate-400">Total Modul</p><div class="mt-2 text-3xl font-black text-blue-700">{{ rekap_summary.jumlah_modul }}</div></div>
-        <div class="surface-card p-5"><p class="text-xs font-black uppercase tracking-wider text-slate-400">Kelengkapan Nilai</p><div class="mt-2 text-3xl font-black text-emerald-700">{{ rekap_summary.kelengkapan }}%</div></div>
+        <div class="surface-card p-5"><p class="text-xs font-black uppercase tracking-wider text-slate-400">Kelengkapan Nilai</p><div class="mt-2 text-3xl font-black text-emerald-700" data-rekap-completion>{{ rekap_summary.kelengkapan }}%</div></div>
     </div>
 
     {% if arsip_rekap_count %}
@@ -409,54 +374,60 @@
 
     <div class="praktikum-shell">
         <aside class="surface-card matkul-nav p-4 md:p-5" data-matkul-nav>
-            <div class="flex items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs font-black uppercase tracking-[0.18em] text-brand-700">Navigasi Matkul</p>
-                    <h3 class="mt-2 text-xl font-black text-slate-900">Pilih kelas yang ingin dicek</h3>
-                    <p class="mt-1 text-sm text-slate-500">Pilih mata kuliah untuk menampilkan detail dan rekap gabungan di sebelah kanan.</p>
+            <div class="flex min-w-0 items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <h3 class="mt-1 text-lg font-black text-slate-900">Mata Kuliah</h3>
                 </div>
-                <span class="matkul-stat-chip bg-brand-50 text-brand-800">{{ matkul_list|length }} aktif</span>
+                <span class="matkul-stat-chip shrink-0 bg-brand-50 text-brand-800"><span data-visible-courses>{{ matkul_list|length }}</span> aktif</span>
             </div>
 
-            <form method="get" class="mt-4 grid gap-3" data-matkul-nav-filter-form>
-                <div>
+            <form method="get" class="mt-4 grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-1" data-no-global-loading="true" data-matkul-nav-filter-form>
+                <div class="min-w-0">
                     <label for="id_q_sidebar">Cari mata kuliah</label>
                     <div class="relative">
                         <i data-lucide="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
-                        <input id="id_q_sidebar" name="q" type="search" value="{{ search_query }}" placeholder="Cari nama, kode, dosen, atau kelas" class="pl-11" autocomplete="off" data-matkul-nav-search>
+                        <input id="id_q_sidebar" name="q" type="search" value="{{ search_query }}" placeholder="Nama, kode, dosen" class="w-full min-w-0" style="padding-left: 3rem !important" autocomplete="off" data-matkul-nav-search>
                     </div>
                 </div>
-                <div>
+                <div class="min-w-0">
                     <label for="id_kelas_sidebar">Filter kelas</label>
-                    <select id="id_kelas_sidebar" name="kelas" data-matkul-nav-class-filter>
+                    <select id="id_kelas_sidebar" name="kelas" class="w-full min-w-0" data-matkul-nav-class-filter>
                         <option value="">Semua kelas</option>
                         {% for kelas in class_options %}
                         <option value="{{ kelas }}" {% if selected_kelas == kelas %}selected{% endif %}>{{ kelas }}</option>
                         {% endfor %}
                     </select>
                 </div>
-                <p class="text-xs leading-5 text-slate-500" data-matkul-nav-filter-hint>
-                    Hasil diperbarui langsung tanpa memuat ulang halaman.
-                </p>
-                <button class="btn-secondary gap-2 w-full justify-center {% if not search_query and not selected_kelas %}hidden{% endif %}" type="button" data-matkul-nav-reset>
+                <button class="btn-secondary gap-2 w-full justify-center sm:col-span-2 xl:col-span-1 {% if not search_query and not selected_kelas %}hidden{% endif %}" type="button" data-matkul-nav-reset>
                     <i data-lucide="x" class="h-4 w-4"></i>Reset
                 </button>
             </form>
 
-            <div class="matkul-nav-list mt-4 space-y-3">
+            <div class="matkul-mobile-picker mt-4 min-w-0">
+                <label for="id_matkul_mobile">Pilih mata kuliah</label>
+                <select id="id_matkul_mobile" class="w-full min-w-0" data-matkul-mobile-select>
+                    {% for item in matkul_list %}
+                    <option value="{{ item.pk }}" {% if rekap_matkul and item.pk == rekap_matkul.pk %}selected{% endif %}>{{ item.nama }} · {{ item.kelas|default:"Tanpa kelas" }}</option>
+                    {% endfor %}
+                </select>
+                <p class="mt-2 hidden text-sm text-slate-500" data-matkul-mobile-empty>Tidak ada mata kuliah yang cocok.</p>
+            </div>
+
+            <p role="status" class="text-sm font-semibold text-amber-700" data-matkul-feedback></p>
+            <div class="matkul-nav-list mt-4">
                 {% for item in matkul_list %}
-                <a href="?{% if search_query %}q={{ search_query|urlencode }}&{% endif %}{% if selected_kelas %}kelas={{ selected_kelas|urlencode }}&{% endif %}matkul={{ item.pk }}" class="matkul-nav-item {% if rekap_matkul and item.pk == rekap_matkul.pk %}is-active{% endif %}" data-matkul-nav-item data-matkul-switch data-matkul-id="{{ item.pk }}" data-matkul-class="{{ item.kelas|lower }}">
-                    <div class="matkul-nav-item-content">
-                        <p class="matkul-nav-meta text-xs font-black uppercase tracking-[0.16em] text-brand-700">{{ item.kode_mk|default:item.kode }}</p>
-                        <h4 class="matkul-nav-title mt-2 text-base font-black text-slate-900">{{ item.nama }}</h4>
-                        <p class="matkul-nav-meta mt-1 text-sm text-slate-500">{{ item.kelas|default:"Tanpa kelas" }} - {{ item.dosen }}</p>
-                    </div>
-                    <div class="relative z-[1] mt-3 flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                        <span class="praktikum-count-chip px-2.5 py-1">{{ item.jumlah_peserta }} peserta</span>
-                        <span class="praktikum-count-chip px-2.5 py-1">{{ item.modul_tersedia|length }} modul</span>
-                        <span class="matkul-focus-badge inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 {% if not rekap_matkul or item.pk != rekap_matkul.pk %}hidden{% endif %}" data-active-label>
-                            <i data-lucide="radio" class="h-3 w-3"></i>Fokus aktif
+                <a href="?{% if search_query %}q={{ search_query|urlencode }}&{% endif %}{% if selected_kelas %}kelas={{ selected_kelas|urlencode }}&{% endif %}matkul={{ item.pk }}" class="matkul-nav-item {% if rekap_matkul and item.pk == rekap_matkul.pk %}is-active{% endif %}" data-no-global-loading="true" data-matkul-nav-item data-matkul-switch data-matkul-id="{{ item.pk }}" data-matkul-class="{{ item.kelas|lower }}" data-matkul-class-label="{{ item.kelas|default:'Tanpa kelas' }}" data-matkul-name="{{ item.nama }}" data-matkul-search="{{ item.kode_mk|default:item.kode }} {{ item.nama }} {{ item.dosen }} {{ item.kelas }}">
+                    <div class="matkul-nav-meta flex items-center justify-between gap-2 text-xs font-bold text-brand-700">
+                        <span>{{ item.kode_mk|default:item.kode }} &middot; {{ item.kelas|default:"Tanpa kelas" }}</span>
+                        <span class="{% if item != rekap_matkul %}hidden{% endif %}" data-active-label>
+                            <i data-lucide="circle-check" class="h-4 w-4"></i>
                         </span>
+                    </div>
+                    <h4 class="matkul-nav-title mt-1 text-base font-bold text-slate-900">{{ item.nama }}</h4>
+                    <p class="mt-1 text-sm text-slate-500">{{ item.dosen }}</p>
+                    <div class="matkul-nav-footer text-slate-500">
+                        <span><i data-lucide="users" class="h-4 w-4"></i>{{ item.jumlah_peserta }} peserta</span>
+                        <span><i data-lucide="book-open" class="h-4 w-4"></i>{{ item.modul_tersedia|length }} modul</span>
                     </div>
                 </a>
                 {% empty %}
@@ -471,184 +442,7 @@
         </aside>
 
         <div class="praktikum-main-column min-w-0 space-y-6" data-praktikum-main-column>
-            <section class="surface-card praktikum-hero p-5 md:p-6" data-matkul-focus>
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div class="max-w-3xl">
-                        <p class="text-xs font-black uppercase tracking-[0.18em] text-brand-700">Fokus Aktif</p>
-                        <h3 class="mt-2 text-2xl font-black text-slate-900">{% if rekap_matkul %}{{ rekap_matkul.nama }} - {{ rekap_matkul.kelas }}{% else %}Pilih mata kuliah terlebih dahulu{% endif %}</h3>
-                        <p class="mt-2 text-sm text-slate-500">
-                            {% if rekap_matkul %}
-                            Pantau peserta, modul, dan rekap nilai untuk {{ rekap_matkul.nama }} dalam satu area tanpa perlu membuka semua matkul sekaligus.
-                            {% else %}
-                            Gunakan daftar matkul di sebelah kiri untuk membuka detail nilai dan absensi mahasiswa.
-                            {% endif %}
-                        </p>
-                    </div>
-                    {% if rekap_matkul %}
-                    <div class="flex flex-wrap gap-2">
-                        {% if rekap_matkul.can_review_nilai %}<a class="btn-secondary gap-2" href="{% url 'asleb:review_nilai_dosen' rekap_matkul.pk %}"><i data-lucide="mail-check" class="h-4 w-4"></i>{% if is_asisten_lab %}Serahkan Nilai{% else %}Periksa & Kirim Nilai{% endif %}</a>{% endif %}
-                        <span class="matkul-stat-chip bg-brand-50 text-brand-800">{{ rekap_matkul.jumlah_peserta }} peserta</span>
-                        <span class="matkul-stat-chip bg-blue-50 text-blue-700">{{ rekap_modules|length }} modul</span>
-                        <span class="matkul-stat-chip bg-emerald-50 text-emerald-700">{{ rekap_summary.kelengkapan }}% lengkap</span>
-                    </div>
-                    {% endif %}
-                </div>
-
-                {% if rekap_matkul %}
-                <div class="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-                    <div class="praktikum-detail-card rounded-[1.75rem] p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.16em]">Modul Tersedia</p>
-                                <h4 class="mt-2 text-lg font-black text-slate-900">Akses cepat per modul</h4>
-                            </div>
-                            {% if is_asisten_lab %}
-                            <button type="button" class="btn-secondary gap-2" data-participant-modal-open="participants-{{ rekap_matkul.pk }}">
-                                <i data-lucide="list" class="h-4 w-4"></i>Daftar Peserta
-                            </button>
-                            {% endif %}
-                        </div>
-                        <div class="mt-4 flex flex-wrap gap-2">
-                            {% for modul in rekap_matkul.modul_tersedia %}
-                            <a class="praktikum-module-link inline-flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-bold transition" href="{% url 'asleb:praktikum_nilai' rekap_matkul.pk modul.pk %}">
-                                <i data-lucide="clipboard-pen-line" class="h-4 w-4"></i>Modul {{ modul.nomor }}
-                            </a>
-                            {% empty %}
-                            <span class="praktikum-muted-text text-sm">Belum ada modul praktikum.</span>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    <div class="praktikum-detail-card rounded-[1.75rem] p-4">
-                        <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.16em]">Info Pengajar</p>
-                        <h4 class="mt-2 text-lg font-black text-slate-900">{{ rekap_matkul.dosen }}</h4>
-                        <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                            <div class="praktikum-detail-tile rounded-2xl px-4 py-3">
-                                <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.14em]">Kelas</p>
-                                <p class="mt-2 text-base font-black text-slate-900">{{ rekap_matkul.kelas|default:"Tanpa kelas" }}</p>
-                            </div>
-                            <div class="praktikum-detail-tile rounded-2xl px-4 py-3">
-                                <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.14em]">Kode</p>
-                                <p class="mt-2 text-base font-black text-slate-900">{{ rekap_matkul.kode_mk|default:rekap_matkul.kode }}</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-            </section>
-
-            <div class="hidden" aria-hidden="true">
-                {% for item in matkul_list %}
-                <template id="matkul-focus-template-{{ item.pk }}">
-                    <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div class="max-w-3xl">
-                            <p class="text-xs font-black uppercase tracking-[0.18em] text-brand-700">Fokus Aktif</p>
-                            <h3 class="mt-2 text-2xl font-black text-slate-900">{{ item.nama }} - {{ item.kelas }}</h3>
-                            <p class="mt-2 text-sm text-slate-500">
-                                Pantau peserta, modul, dan rekap nilai untuk {{ item.nama }} dalam satu area tanpa perlu membuka semua matkul sekaligus.
-                            </p>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            {% if item.can_review_nilai %}<a class="btn-secondary gap-2" href="{% url 'asleb:review_nilai_dosen' item.pk %}"><i data-lucide="mail-check" class="h-4 w-4"></i>{% if is_asisten_lab %}Serahkan Nilai{% else %}Periksa & Kirim Nilai{% endif %}</a>{% endif %}
-                            <span class="matkul-stat-chip bg-brand-50 text-brand-800">{{ item.jumlah_peserta }} peserta</span>
-                            <span class="matkul-stat-chip bg-blue-50 text-blue-700">{{ item.modul_tersedia|length }} modul</span>
-                            <span class="matkul-stat-chip bg-emerald-50 text-emerald-700">Fokus aktif</span>
-                        </div>
-                    </div>
-
-                    <div class="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-                        <div class="praktikum-detail-card rounded-[1.75rem] p-4">
-                            <div class="flex items-start justify-between gap-3">
-                                <div>
-                                    <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.16em]">Modul Tersedia</p>
-                                    <h4 class="mt-2 text-lg font-black text-slate-900">Akses cepat per modul</h4>
-                                </div>
-                                {% if is_asisten_lab %}
-                                <button type="button" class="btn-secondary gap-2" data-participant-modal-open="participants-{{ item.pk }}">
-                                    <i data-lucide="list" class="h-4 w-4"></i>Daftar Peserta
-                                </button>
-                                {% endif %}
-                            </div>
-                            <div class="mt-4 flex flex-wrap gap-2">
-                                {% for modul in item.modul_tersedia %}
-                                <a class="praktikum-module-link inline-flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-bold transition" href="{% url 'asleb:praktikum_nilai' item.pk modul.pk %}">
-                                    <i data-lucide="clipboard-pen-line" class="h-4 w-4"></i>Modul {{ modul.nomor }}
-                                </a>
-                                {% empty %}
-                                <span class="praktikum-muted-text text-sm">Belum ada modul praktikum.</span>
-                                {% endfor %}
-                            </div>
-                        </div>
-                        <div class="praktikum-detail-card rounded-[1.75rem] p-4">
-                            <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.16em]">Info Pengajar</p>
-                            <h4 class="mt-2 text-lg font-black text-slate-900">{{ item.dosen }}</h4>
-                            <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                                <div class="praktikum-detail-tile rounded-2xl px-4 py-3">
-                                    <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.14em]">Kelas</p>
-                                    <p class="mt-2 text-base font-black text-slate-900">{{ item.kelas|default:"Tanpa kelas" }}</p>
-                                </div>
-                                <div class="praktikum-detail-tile rounded-2xl px-4 py-3">
-                                    <p class="praktikum-muted-text text-xs font-black uppercase tracking-[0.14em]">Kode</p>
-                                    <p class="mt-2 text-base font-black text-slate-900">{{ item.kode_mk|default:item.kode }}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </template>
-                {% endfor %}
-            </div>
-
-            <div class="surface-card overflow-hidden">
-        <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 p-5">
-            <div>
-                <p class="text-xs font-black uppercase tracking-[0.18em] text-brand-700">Rekap Gabungan</p>
-                <h3 class="mt-2 text-xl font-black text-slate-900">{% if rekap_matkul %}{{ rekap_matkul.nama }} - {{ rekap_matkul.kelas }}{% else %}Belum ada mata kuliah{% endif %}</h3>
-                <p class="mt-1 text-sm text-slate-500">Semua modul digabung dalam satu tabel rekap per mata kuliah.</p>
-            </div>
-            <form class="flex flex-wrap gap-2" method="get" data-rekap-filter-form data-no-global-loading="true">
-                {% if selected_kelas %}
-                <input type="hidden" name="kelas" value="{{ selected_kelas }}">
-                {% endif %}
-                <select name="kelas" class="min-w-44">
-                    <option value="">Semua kelas</option>
-                    {% for kelas in class_options %}
-                    <option value="{{ kelas }}" {% if selected_kelas == kelas %}selected{% endif %}>{{ kelas }}</option>
-                    {% endfor %}
-                </select>
-                <select name="matkul" class="min-w-64">
-                    {% for item in matkul_list %}
-                    <option value="{{ item.pk }}" {% if rekap_matkul and item.pk == rekap_matkul.pk %}selected{% endif %}>{{ item.nama }} - {{ item.kelas }}</option>
-                    {% endfor %}
-                </select>
-                <input type="search" data-rekap-search placeholder="Cari NIM atau nama..." class="min-w-64" autocomplete="off">
-                <span class="inline-flex items-center px-2 text-xs font-bold text-slate-500" data-rekap-result-count></span>
-            </form>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="min-w-[1100px]" data-rekap-table data-mobile-card-table>
-                <thead>
-                    <tr>
-                        <th>No</th><th>NIM</th><th>Nama Mahasiswa</th><th>Kelas</th><th>Mata Kuliah</th>
-                        {% for modul in rekap_modules %}<th>Modul {{ modul.nomor }}</th>{% endfor %}
-                        <th>Total Nilai</th><th>Rata-rata Nilai</th><th>Huruf</th><th>Keterangan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in rekap_rows %}
-                    <tr data-rekap-row>
-                        <td>{{ row.no }}</td><td class="font-bold">{{ row.nim }}</td><td>{{ row.nama }}</td><td>{{ row.kelas }}</td><td>{{ row.matkul }}</td>
-                        {% for score in row.scores %}<td>{% if score is not None %}{{ score|floatformat:2 }}{% else %}<span class="text-slate-400">-</span>{% endif %}</td>{% endfor %}
-                        <td>{% if row.total is not None %}{{ row.total|floatformat:2 }}{% else %}<span class="text-slate-400">-</span>{% endif %}</td>
-                        <td>{% if row.average is not None %}<span class="font-black text-brand-700">{{ row.average|floatformat:2 }}</span>{% else %}<span class="text-slate-400">-</span>{% endif %}</td>
-                        <td>{% if row.letter != '-' %}<span class="rounded-full {% if row.letter == 'A' %}bg-emerald-50 text-emerald-700{% elif row.letter == 'B' %}bg-blue-50 text-blue-700{% else %}bg-amber-50 text-amber-700{% endif %} px-3 py-1 text-xs font-black">{{ row.letter }}</span>{% else %}<span class="text-slate-400">-</span>{% endif %}</td>
-                        <td><span class="rounded-full {% if row.keterangan == 'Lengkap' %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %} px-3 py-1 text-xs font-bold">{{ row.keterangan }}</span></td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="9" class="py-12 text-center text-slate-500">Belum ada data rekap nilai untuk mata kuliah ini.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-            </div>
+            {% include "asleb/_praktikum_rekap.html" %}
         </div>
     </div>
 
@@ -1023,45 +817,16 @@
 {% block extra_script %}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const searchInput = document.querySelector('[data-rekap-search]');
-        const rows = Array.from(document.querySelectorAll('[data-rekap-row]'));
-        const rekapForm = document.querySelector('[data-rekap-filter-form]');
-        const resultCount = document.querySelector('[data-rekap-result-count]');
-        const applyRekapSearch = function () {
-            const keyword = (searchInput?.value || '').trim().toLowerCase();
-            let visible = 0;
-            rows.forEach(function (row) {
-                const matches = !keyword || row.textContent.toLowerCase().includes(keyword);
-                row.classList.toggle('hidden', !matches);
-                if (matches) visible += 1;
-            });
-            if (resultCount) resultCount.textContent = visible + ' peserta';
-        };
-        if (searchInput) {
-            searchInput.addEventListener('input', applyRekapSearch);
-            applyRekapSearch();
-        }
-        rekapForm?.addEventListener('submit', function (event) {
-            event.preventDefault();
-            applyRekapSearch();
-        });
-        rekapForm?.querySelectorAll('select').forEach(function (select) {
-            select.addEventListener('change', function () {
-                const url = new URL(window.location.href);
-                url.search = new URLSearchParams(new FormData(rekapForm)).toString();
-                window.location.href = url;
-            });
-        });
-
         const matkulSearch = document.querySelector('[data-matkul-nav-search]');
         const matkulFilterForm = document.querySelector('[data-matkul-nav-filter-form]');
         const matkulClassFilter = document.querySelector('[data-matkul-nav-class-filter]');
         const matkulReset = document.querySelector('[data-matkul-nav-reset]');
+        const matkulMobileSelect = document.querySelector('[data-matkul-mobile-select]');
+        const matkulMobileEmpty = document.querySelector('[data-matkul-mobile-empty]');
         const matkulItems = Array.from(document.querySelectorAll('[data-matkul-nav-item]'));
         const matkulNoResult = document.querySelector('[data-matkul-nav-no-result]');
         const matkulNav = document.querySelector('[data-matkul-nav]');
         const praktikumMainColumn = document.querySelector('[data-praktikum-main-column]');
-        const focusPanel = document.querySelector('[data-matkul-focus]');
         const desktopLayout = window.matchMedia('(min-width: 1180px)');
         const syncMatkulNavHeight = function () {
             if (!matkulNav || !praktikumMainColumn) return;
@@ -1069,7 +834,7 @@
                 matkulNav.style.removeProperty('height');
                 return;
             }
-            matkulNav.style.height = `${Math.ceil(praktikumMainColumn.scrollHeight)}px`;
+            matkulNav.style.height = Math.ceil(praktikumMainColumn.getBoundingClientRect().height) + 'px';
         };
 
         syncMatkulNavHeight();
@@ -1078,63 +843,154 @@
             const mainColumnObserver = new ResizeObserver(syncMatkulNavHeight);
             mainColumnObserver.observe(praktikumMainColumn);
         }
-        const setActiveMatkul = function (item, shouldPushState = true) {
-            if (!item || !focusPanel) return;
-            const matkulId = item.dataset.matkulId;
-            const template = document.getElementById(`matkul-focus-template-${matkulId}`);
-            if (!template) return;
+        const download = document.querySelector('[data-download-rekap]');
+        const completion = document.querySelector('[data-rekap-completion]');
+        const feedback = document.querySelector('[data-matkul-feedback]');
+        let currentId = praktikumMainColumn.querySelector('[data-matkul-focus]').dataset.selectedId;
+        let pending = null;
 
-            matkulItems.forEach(function (navItem) {
-                const active = navItem === item;
-                navItem.classList.toggle('is-active', active);
-                navItem.querySelector('[data-active-label]')?.classList.toggle('hidden', !active);
+        const applyRekapSearch = function () {
+            const keyword = praktikumMainColumn.querySelector('[data-rekap-search]').value.trim().toLowerCase();
+            let visible = 0;
+            praktikumMainColumn.querySelectorAll('[data-rekap-row]').forEach(function (row) {
+                const matches = !keyword || [row.cells[1], row.cells[2]].some(cell => cell.textContent.toLowerCase().includes(keyword));
+                row.classList.toggle('hidden', !matches);
+                if (matches) visible++;
             });
-            focusPanel.style.opacity = '0';
-            focusPanel.style.transform = 'translateY(6px)';
-            window.setTimeout(function () {
-                focusPanel.innerHTML = template.innerHTML;
-                focusPanel.style.opacity = '1';
-                focusPanel.style.transform = 'translateY(0)';
-                if (window.lucide) window.lucide.createIcons();
-            }, 90);
+            praktikumMainColumn.querySelector('[data-rekap-result-count]').textContent = visible + ' peserta';
+        };
 
-            const matkulInput = document.querySelector('input[name="matkul"]');
-            if (matkulInput) matkulInput.value = matkulId;
-            const rekapSelect = document.querySelector('select[name="matkul"]');
-            if (rekapSelect) rekapSelect.value = matkulId;
-            if (shouldPushState) {
-                const url = new URL(window.location.href);
-                url.searchParams.set('matkul', matkulId);
+        const syncSelection = function () {
+            matkulItems.forEach(function (navItem) {
+                const active = navItem.dataset.matkulId === currentId;
+                navItem.classList.toggle('is-active', active);
+                navItem.setAttribute('aria-current', active ? 'true' : 'false');
+                navItem.querySelector('[data-active-label]').classList.toggle('hidden', !active);
+            });
+            matkulMobileSelect.value = currentId;
+            praktikumMainColumn.querySelector('select[name="matkul"]').value = currentId;
+        };
+
+        const setActiveMatkul = async function (item) {
+            if (!item) return;
+            const id = item.dataset.matkulId;
+            pending?.abort();
+            const controller = new AbortController();
+            pending = controller;
+            const url = new URL(window.location.href);
+            url.searchParams.delete('show_peserta');
+            url.searchParams.set('matkul', id);
+            const panelUrl = new URL(url);
+            panelUrl.searchParams.set('panel', 'rekap');
+            feedback.textContent = '';
+            praktikumMainColumn.setAttribute('aria-busy', 'true');
+            praktikumMainColumn.inert = true;
+            download.inert = true;
+            const timeout = setTimeout(() => controller.abort(), 15000);
+            try {
+                if (id === currentId) return;
+                const response = await fetch(panelUrl, { signal: controller.signal });
+                if (!response.ok || response.redirected) throw new Error();
+                const panel = document.createElement('template');
+                panel.innerHTML = await response.text();
+                if (pending !== controller) return;
+                const focus = panel.content.querySelector('[data-matkul-focus]');
+                if (focus?.dataset.selectedId !== id || !panel.content.querySelector('[data-rekap-table]')) throw new Error();
+
+                praktikumMainColumn.replaceChildren(panel.content);
+                download.href = focus.dataset.exportUrl;
+                completion.textContent = focus.dataset.completion;
+                currentId = id;
                 window.history.replaceState({}, '', url);
+                applyRekapSearch();
+                syncMatkulNavHeight();
+                window.lucide?.createIcons();
+            } catch (error) {
+                if (pending === controller) {
+                    feedback.textContent = 'Rekap gagal dimuat. Kelas sebelumnya tetap ditampilkan. Silakan pilih ulang.';
+                }
+            } finally {
+                clearTimeout(timeout);
+                if (pending === controller) {
+                    pending = null;
+                    syncSelection();
+                    praktikumMainColumn.inert = false;
+                    download.inert = false;
+                    praktikumMainColumn.removeAttribute('aria-busy');
+                }
             }
         };
 
+        applyRekapSearch();
+        syncSelection();
+        praktikumMainColumn.addEventListener('input', function (event) {
+            if (event.target.matches('[data-rekap-search]')) applyRekapSearch();
+        });
+        praktikumMainColumn.addEventListener('submit', function (event) {
+            if (event.target.matches('[data-rekap-filter-form]')) event.preventDefault();
+        });
+        praktikumMainColumn.addEventListener('change', function (event) {
+            if (event.target.matches('[data-rekap-filter-form] select[name="matkul"]')) {
+                matkulSearch.value = '';
+                matkulClassFilter.value = '';
+                filterMatkulItems();
+                setActiveMatkul(matkulItems.find(item => item.dataset.matkulId === event.target.value));
+            }
+        });
+
         matkulItems.forEach(function (item) {
             item.addEventListener('click', function (event) {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 setActiveMatkul(item);
             });
         });
+        matkulMobileSelect?.addEventListener('change', function () {
+            const item = matkulItems.find(function (navItem) {
+                return navItem.dataset.matkulId === matkulMobileSelect.value;
+            });
+            setActiveMatkul(item);
+        });
 
-        if (matkulSearch) {
-            const filterMatkulItems = function () {
+        function filterMatkulItems() {
                 const keyword = matkulSearch.value.trim().toLowerCase();
                 const selectedClass = (matkulClassFilter?.value || '').trim().toLowerCase();
-                let visibleCount = 0;
+                const visibleItems = [];
                 matkulItems.forEach(function (item) {
-                    const matchesKeyword = !keyword || item.textContent.toLowerCase().includes(keyword);
+                    const matchesKeyword = !keyword || item.dataset.matkulSearch.toLowerCase().includes(keyword);
                     const matchesClass = !selectedClass || item.dataset.matkulClass === selectedClass;
                     const visible = matchesKeyword && matchesClass;
                     item.classList.toggle('hidden', !visible);
-                    if (visible) visibleCount += 1;
+                    if (visible) visibleItems.push(item);
                 });
+                document.querySelector('[data-visible-courses]').textContent = visibleItems.length;
                 if (matkulNoResult) {
-                    matkulNoResult.classList.toggle('hidden', visibleCount > 0);
+                    matkulNoResult.classList.toggle('hidden', visibleItems.length > 0);
                 }
                 if (matkulReset) {
                     matkulReset.classList.toggle('hidden', !keyword && !selectedClass);
                 }
-            };
+                if (matkulMobileSelect) {
+                    const selectedId = matkulMobileSelect.value;
+                    matkulMobileSelect.replaceChildren(...visibleItems.map(function (item) {
+                        const option = new Option(
+                            `${item.dataset.matkulName} · ${item.dataset.matkulClassLabel}`,
+                            item.dataset.matkulId,
+                        );
+                        return option;
+                    }));
+                    matkulMobileSelect.disabled = visibleItems.length === 0;
+                    matkulMobileEmpty?.classList.toggle('hidden', visibleItems.length > 0);
+                    if (visibleItems.length) {
+                        const selectedItem = visibleItems.find(item => item.dataset.matkulId === selectedId) || visibleItems[0];
+                        matkulMobileSelect.value = selectedItem.dataset.matkulId;
+                        if (!desktopLayout.matches && selectedItem.dataset.matkulId !== selectedId) {
+                            setActiveMatkul(selectedItem);
+                        }
+                    }
+                }
+        }
+        if (matkulSearch) {
             matkulSearch.addEventListener('input', filterMatkulItems);
             matkulClassFilter?.addEventListener('change', filterMatkulItems);
             matkulFilterForm?.addEventListener('submit', function (event) {
@@ -1152,9 +1008,9 @@
                 window.history.replaceState({}, '', url);
             });
             filterMatkulItems();
+            desktopLayout.addEventListener('change', filterMatkulItems);
         }
 
-        const download = document.querySelector('[data-download-rekap]');
         const toast = document.querySelector('[data-download-toast]');
         if (download) {
             download.addEventListener('click', function () {

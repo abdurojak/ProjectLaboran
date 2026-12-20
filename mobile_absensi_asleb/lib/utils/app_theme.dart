@@ -54,7 +54,14 @@ class AppTheme {
       ),
       iconTheme: IconThemeData(color: scheme.onSurfaceVariant),
       appBarTheme: AppBarTheme(
-        backgroundColor: Colors.transparent,
+        backgroundColor: background,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 1,
+        titleTextStyle: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 20,
+          fontWeight: FontWeight.w800,
+        ),
         foregroundColor: scheme.onSurface,
         elevation: 0,
         centerTitle: false,
@@ -64,7 +71,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(8),
           side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
@@ -74,11 +81,11 @@ class AppTheme {
         labelStyle: TextStyle(color: scheme.onSurfaceVariant),
         hintStyle: TextStyle(color: scheme.onSurfaceVariant),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -90,25 +97,35 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: isDark ? scheme.primary : teal,
           foregroundColor: isDark ? scheme.onPrimary : Colors.white,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size(64, 48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: isDark ? scheme.surfaceContainerLow : scheme.surface,
-        indicatorColor: scheme.primaryContainer,
+        height: 70,
+        elevation: 0,
+        indicatorColor: scheme.primary.withValues(alpha: .15),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             color: states.contains(WidgetState.selected)
-                ? scheme.onPrimaryContainer
+                ? scheme.primary
                 : scheme.onSurfaceVariant,
           ),
         ),
-        labelTextStyle: WidgetStateProperty.all(
-          TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w700),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 11,
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w800
+                : FontWeight.w500,
+          ),
         ),
       ),
       dividerColor: scheme.outlineVariant,

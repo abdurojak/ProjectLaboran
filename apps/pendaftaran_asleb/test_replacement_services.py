@@ -727,7 +727,7 @@ class HonorReassignmentTests(TestCase):
         self.assertFalse(HonorReassignment.objects.filter(honor=late_honor).exists())
 
         self.assertNotIn(late_honor, payment_eligible_honors(HonorAsleb.objects.all()))
-        request = RequestFactory().get('/asleb/honor/')
+        request = RequestFactory().get('/asleb/honor/', {'bulan': late_honor.bulan.strftime('%Y-%m')})
         request.current_pengguna = self.laboran
         view = HonorAslebListView()
         view.request = request

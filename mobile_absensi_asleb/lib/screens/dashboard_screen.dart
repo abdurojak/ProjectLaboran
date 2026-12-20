@@ -3,8 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/attendance_provider.dart';
-import '../utils/app_theme.dart';
-import '../widgets/authenticated_network_image.dart';
+import '../widgets/home_header.dart';
 import '../widgets/labhub_loading.dart';
 import '../widgets/schedule_card.dart';
 import '../widgets/state_views.dart';
@@ -30,158 +29,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AttendanceProvider>();
-    final profile = state.profile;
+    final status = state.dashboardState;
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: state.loadDashboard,
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar.large(
-              title: const Text('LabHub'),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 18),
-                  child: AuthenticatedCircleAvatar(
-                    backgroundColor: Colors.white,
-                    imageUrl: profile?.fotoUrl,
-                    fallback: const Icon(Icons.person_outline),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: state.loadDashboard,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
+            children: [
+              HomeHeader(
+                role: 'Asisten Lab',
+                action: FilledButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AslabQrScannerScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Pindai QR Mahasiswa'),
+                ),
+              ),
+              Text(
+                'Jadwal hari ini',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (status.loading && state.todaySchedules.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(40),
+                  child: Center(
+                    child: LabHubLoading(
+                      label: 'Menyiapkan jadwal hari ini...',
+                    ),
+                  ),
+                )
+              else if (status.error != null)
+                LoadError(message: status.error!, onRetry: state.loadDashboard)
+              else if (state.todaySchedules.isEmpty)
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.event_available_outlined),
+                    title: Text('Tidak ada jadwal hari ini'),
+                  ),
+                )
+              else
+                ...state.todaySchedules.map(
+                  (schedule) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: ScheduleCard(
+                      schedule: schedule,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ScheduleDetailScreen(schedule: schedule),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+              if (state.honor?['bulan_ini'] != null) ...[
+                const SizedBox(height: 22),
+                _HonorSummaryCard(honor: state.honor),
               ],
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
-              sliver: SliverList.list(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF073B40), AppTheme.teal],
-                      ),
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.teal.withValues(alpha: .2),
-                          blurRadius: 24,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          DateFormat(
-                            'EEEE, d MMMM yyyy',
-                            'id_ID',
-                          ).format(DateTime.now()),
-                          style: const TextStyle(
-                            color: Color(0xFFBFE7E4),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 13),
-                        Text(
-                          'Halo, ${profile?.nama ?? 'Asisten Lab'}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 25,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          profile?.identitas ?? '',
-                          style: const TextStyle(color: Color(0xFFD4EFED)),
-                        ),
-                        const SizedBox(height: 20),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .12),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${state.todaySchedules.length} jadwal praktikum hari ini',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AslabQrScannerScreen(),
-                      ),
-                    ),
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('Pindai QR Mahasiswa'),
-                  ),
-                  const SizedBox(height: 16),
-                  _HonorSummaryCard(honor: state.honor),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Jadwal hari ini',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (state.loading && state.todaySchedules.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(40),
-                      child: Center(
-                        child: LabHubLoading(
-                          label: 'Menyiapkan jadwal hari ini...',
-                        ),
-                      ),
-                    )
-                  else if (state.error != null)
-                    _ErrorCard(
-                      message: state.error!,
-                      onRetry: state.loadDashboard,
-                    )
-                  else if (state.todaySchedules.isEmpty)
-                    const SizedBox(
-                      height: 230,
-                      child: EmptyState(
-                        title: 'Tidak ada jadwal hari ini',
-                        message:
-                            'Jadwal praktikum berikutnya dapat dilihat pada menu Jadwal.',
-                      ),
-                    )
-                  else
-                    ...state.todaySchedules.map(
-                      (schedule) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: ScheduleCard(
-                          schedule: schedule,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  ScheduleDetailScreen(schedule: schedule),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -210,85 +128,68 @@ class _HonorSummaryCard extends StatelessWidget {
     final amount = monthHonor['jumlah'] ?? 0;
     final monthLabel = DateFormat('MMMM yyyy', 'id_ID').format(DateTime.now());
 
-
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: AppTheme.amber.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Icon(Icons.payments_outlined, color: AppTheme.amber),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text(
-                  'Honor Yang Akan Ditransfer',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w800,
-                  ),
+                Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: colors.primary,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _rupiah(amount),
-                  style: TextStyle(
-                    color: colors.onSurface,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$monthLabel: ${_rupiah(monthHonor['honor_bulan_berjalan'])}\nTambahan bulan sebelumnya: ${_rupiah(monthHonor['tambahan_bulan_sebelumnya'])}\nSudah diterima: ${_rupiah(monthHonor['sudah_diterima'])}',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Honor yang akan ditransfer',
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              _rupiah(amount),
+              style: TextStyle(
+                color: colors.primary,
+                fontSize: 25,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const Divider(height: 24),
+            for (final (label, key) in [
+              (monthLabel, 'honor_bulan_berjalan'),
+              ('Tambahan sebelumnya', 'tambahan_bulan_sebelumnya'),
+              ('Sudah diterima', 'sudah_diterima'),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        _rupiah(monthHonor[key]),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
-}
-
-class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.message, required this.onRetry});
-  final String message;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Coba lagi'),
-          ),
-        ],
-      ),
-    ),
-  );
 }

@@ -1,6 +1,37 @@
 from copy import copy
+from collections import defaultdict
+from decimal import Decimal
 
 from .models import HonorAsleb, ItemBatchHonor
+
+
+def personal_honor_history(honors, payments):
+    """Display original honor months and trace actual batch transfers to their sources."""
+    paid_by_source = defaultdict(Decimal)
+    for payment in payments:
+        if payment.dibayar_pada:
+            if payment.rincian_jam:
+                for part in payment.rincian_jam:
+                    paid_by_source[int(part['source_id'])] += Decimal(part['gross'])
+            else:
+                paid_by_source[payment.honor_id] += payment.nominal
+
+    for honor in honors:
+        paid = paid_by_source[honor.pk]
+        if honor.status == 'dibayar':
+            paid += honor.honor_sebelum_potongan
+        expected = Decimal(honor.total_honor)
+        if honor.status == 'dibayar':
+            expected = max(expected, honor.honor_sebelum_potongan + honor.kekurangan_bayar)
+        if paid > 0 and paid + Decimal('0.01') >= expected:
+            honor.history_status = 'Dibayar'
+        elif paid > 0:
+            honor.history_status = 'Dibayar sebagian'
+        elif expected > 0:
+            honor.history_status = 'Belum ditransfer'
+        else:
+            honor.history_status = 'Belum ada nominal'
+    return honors
 
 
 def honor_estimate(nim, month):

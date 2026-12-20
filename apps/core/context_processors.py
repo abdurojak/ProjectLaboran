@@ -134,6 +134,15 @@ SIDEBAR_LINKS = [
                 'roles': {LABORAN_ROLE, ASISTEN_LAB_ROLE},
             },
             {
+                'title': 'Arsip Rekap Nilai',
+                'icon': 'archive',
+                'url': 'asleb:praktikum_nilai_arsip_list',
+                'namespace': 'asleb',
+                'url_names': {'praktikum_nilai_arsip_list', 'praktikum_nilai_arsip_detail', 'praktikum_nilai_arsip_download'},
+                'roles': {LABORAN_ROLE, ASISTEN_LAB_ROLE, MAHASISWA_ROLE},
+                'requires_asleb_history': True,
+            },
+            {
                 'title': 'Laporan Praktikum',
                 'icon': 'file-up',
                 'url': 'asleb:laporan_tugas_list',
@@ -194,7 +203,8 @@ SIDEBAR_LINKS = [
                     'honor_confirm_transfer', 'honor_update', 'honor_delete',
                     'surat_honor_list', 'surat_honor_generate', 'surat_honor_download',
                 },
-                'roles': {LABORAN_ROLE, ASISTEN_LAB_ROLE},
+                'roles': {LABORAN_ROLE, ASISTEN_LAB_ROLE, MAHASISWA_ROLE},
+                'requires_asleb_history': True,
             },
         ],
     },
@@ -252,6 +262,8 @@ def dashboard_sidebar(request):
     active_sidebar = None
     public_page_meta = PUBLIC_PAGE_META.get((current_namespace, current_url_name))
     current_pengguna = getattr(request, 'current_pengguna', None)
+    from apps.asleb.services import can_access_asleb_history
+    has_asleb_history = can_access_asleb_history(current_pengguna)
     chat_unread_senders = (
         PesanPribadi.objects.filter(penerima=current_pengguna, dibaca_pada__isnull=True)
         .values('pengirim_id').distinct().count()
@@ -266,6 +278,8 @@ def dashboard_sidebar(request):
             children = []
             for child_link in link['children']:
                 if role and role not in child_link.get('roles', set()):
+                    continue
+                if role == MAHASISWA_ROLE and child_link.get('requires_asleb_history') and not has_asleb_history:
                     continue
                 child = child_link.copy()
                 child['active'] = _set_active(child, current_namespace, current_url_name)
@@ -307,6 +321,7 @@ def dashboard_sidebar(request):
 
     return {
         'sidebar_links': links,
+        'has_asleb_history': has_asleb_history,
         'active_sidebar_title': (
             active_sidebar['title'] if active_sidebar else (public_page_meta or {}).get('title', 'Dashboard')
         ),

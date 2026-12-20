@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../services/api_service.dart';
+import '../services/api_exception.dart';
 import '../providers/auth_provider.dart';
 
 class StudentQrScreen extends StatefulWidget {
@@ -29,7 +30,10 @@ class _StudentQrScreenState extends State<StudentQrScreen>
     WidgetsBinding.instance.addObserver(this);
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
       if (DateTime.now().isAfter(_nextAttempt)) {
         _refresh();
       }
@@ -62,8 +66,10 @@ class _StudentQrScreenState extends State<StudentQrScreen>
           _error = null;
         });
       }
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'QR belum dapat diperbarui.');
     } finally {
       _fetching = false;
     }
@@ -83,44 +89,59 @@ class _StudentQrScreenState extends State<StudentQrScreen>
         _token != null &&
         _expiresAt != null &&
         DateTime.now().isBefore(_expiresAt!);
+    final seconds = valid
+        ? (_expiresAt!.difference(DateTime.now()).inMilliseconds / 1000).ceil()
+        : 0;
     return Scaffold(
       appBar: AppBar(title: const Text('QR Absensi Saya')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                user?.nama ?? 'Mahasiswa',
-                style: Theme.of(context).textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              Text(user?.identitas ?? '', textAlign: TextAlign.center),
-              const SizedBox(height: 20),
-              if (valid)
-                QrImageView(
-                  key: ValueKey(_token),
-                  data: _token!,
-                  size: 280,
-                  backgroundColor: Colors.white,
-                )
-              else
-                const Icon(Icons.qr_code_2, size: 180),
-              const SizedBox(height: 20),
-              Text(
-                valid
-                    ? 'Tunjukkan QR dan identitas Anda kepada Asisten Lab.'
-                    : (_error ?? 'QR belum tersedia.'),
-                textAlign: TextAlign.center,
-              ),
-              if (!valid)
-                TextButton.icon(
-                  onPressed: _refresh,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Coba lagi'),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  user?.nama ?? 'Mahasiswa',
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
                 ),
-            ],
+                Text(user?.identitas ?? '', textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                if (valid)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: QrImageView(
+                      key: ValueKey(_token),
+                      data: _token!,
+                      size: 300,
+                      padding: const EdgeInsets.all(20),
+                      backgroundColor: Colors.white,
+                    ),
+                  )
+                else if (_error == null)
+                  const CircularProgressIndicator()
+                else
+                  Icon(
+                    Icons.qr_code_2,
+                    size: 96,
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+                const SizedBox(height: 20),
+                Text(
+                  valid
+                      ? 'QR aktif selama $seconds detik lagi'
+                      : (_error ?? 'Menyiapkan QR...'),
+                  textAlign: TextAlign.center,
+                ),
+                if (!valid && _error != null)
+                  TextButton.icon(
+                    onPressed: _refresh,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Coba lagi'),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

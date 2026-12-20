@@ -1,29 +1,62 @@
 {% extends 'base.html' %}
-{% block title %}Pembayaran Honor Aslab{% endblock %}
+{% block title %}Riwayat Honor Aslab{% endblock %}
 {% block content %}
 <section class="min-w-0 space-y-6">
-    <h2 class="text-2xl font-black text-slate-900">Pembayaran Honor Aslab</h2>
-    <form method="get" class="flex flex-wrap items-end gap-3">
-        <label>Bulan<input type="month" name="bulan" value="{{ selected_bulan }}" required></label>
-        <button class="btn-secondary" type="submit">Tampilkan</button>
+    <div>
+        <h2 class="text-2xl font-black text-slate-900">Riwayat Honor Aslab</h2>
+        <p class="mt-2 text-sm text-slate-500">Lihat honor dan bukti transfer dari seluruh masa tugas, termasuk periode yang sudah berakhir.</p>
+    </div>
+    <form method="get" class="surface-card flex flex-wrap items-end gap-3 p-4">
+        <div class="min-w-0"><label for="bulan-honor">Bulan (opsional)</label><input id="bulan-honor" type="month" name="bulan" value="{{ selected_bulan }}"></div>
+        <button class="btn-primary" type="submit">Tampilkan</button>
+        <a class="btn-secondary" href="{% url 'asleb:honor_list' %}">Semua bulan</a>
     </form>
-    <div class="border-b border-slate-200 pb-5"><p class="text-sm text-slate-500">Total diterima · {{ selected_bulan_label }}</p><p class="mt-2 text-3xl font-black text-brand-700">{% if honor_list or batch_payments %}{{ total_diterima }}{% else %}Belum ditransfer{% endif %}</p></div>
-    {% for honor in honor_list %}
-    <article class="border-b border-slate-200 py-4">
-        <h3 class="font-bold text-slate-900">Honor {{ honor.bulan|date:'F Y' }}</h3>
-        <p class="mt-2 text-xl font-black text-brand-700">{{ honor.jumlah_rupiah }}</p>
-        <p class="mt-2 text-sm text-slate-500">Ditransfer {{ honor.tanggal_transfer|date:'d M Y'|default:'Tanggal belum tercatat' }}</p>
-        {% if honor.bukti_transfer %}<a class="mt-3 inline-flex text-brand-700 font-bold" href="{{ honor.bukti_transfer.url }}" target="_blank" rel="noreferrer">Lihat bukti transfer</a>{% endif %}
-    </article>
-    {% endfor %}
-    {% for payment in batch_payments %}
-    <article class="border-b border-slate-200 py-4">
-        <h3 class="font-bold text-slate-900">Honor {{ payment.honor.bulan|date:'F Y' }} · Pembayaran #{{ payment.batch_id }}</h3>
-        <p class="mt-2 text-xl font-black text-brand-700">Rp{{ payment.nominal }}</p>
-        <p class="mt-2 text-sm text-slate-500">Ditransfer {{ payment.tanggal_transfer|date:'d M Y' }}</p>
-        <a class="mt-3 inline-flex text-brand-700 font-bold" href="{{ payment.bukti_transfer.url }}" target="_blank" rel="noreferrer">Lihat bukti transfer</a>
-    </article>
-    {% endfor %}
-    {% if not honor_list and not batch_payments %}<p class="py-6 text-slate-500">Belum ada pembayaran honor yang tercatat untuk bulan ini.</p>{% endif %}
+    <div class="grid gap-4 sm:grid-cols-2">
+        <article class="surface-card p-5"><p class="text-sm text-slate-500">Total transfer tercatat · {{ selected_bulan_label }}</p><p class="mt-2 text-3xl font-black text-brand-700">{{ total_diterima }}</p></article>
+        <article class="surface-card p-5"><p class="text-sm text-slate-500">Bulan dengan honor belum lunas</p><p class="mt-2 text-3xl font-black text-amber-700">{{ unpaid_count }}</p></article>
+    </div>
+    <section class="surface-card overflow-hidden">
+        <header class="border-b border-slate-200 p-5"><h3 class="text-lg font-black text-slate-900">Honor per Bulan</h3><p class="mt-1 text-sm text-slate-500">Nominal honor tercatat dan status pembayaran berdasarkan riwayat transfer.</p></header>
+        <div class="divide-y divide-slate-100 px-5">
+            {% for honor in honor_list %}
+            <article class="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div><h4 class="font-bold text-slate-900">{{ honor.bulan|date:'F Y' }}</h4><p class="mt-1 text-sm text-slate-500">{{ honor.get_level_display }} · {{ honor.total_pertemuan }} pertemuan</p></div>
+                <div class="text-right"><p class="text-lg font-black text-slate-900">{{ honor.jumlah_rupiah }}</p>
+                    <span class="mt-1 inline-block rounded-full px-3 py-1 text-xs font-bold {% if honor.history_status == 'Dibayar' %}bg-emerald-100 text-emerald-800{% elif honor.history_status == 'Belum ada nominal' %}bg-slate-100 text-slate-600{% else %}bg-amber-100 text-amber-800{% endif %}">{{ honor.history_status }}</span>
+                </div>
+            </article>
+            {% empty %}<p class="py-6 text-sm text-slate-500">Belum ada rekap honor yang tercatat.</p>{% endfor %}
+        </div>
+    </section>
+    <section class="surface-card overflow-hidden">
+        <header class="border-b border-slate-200 p-5"><h3 class="text-lg font-black text-slate-900">Riwayat Transfer</h3><p class="mt-1 text-sm text-slate-500">Pembayaran gabungan dari beberapa bulan tercatat pada bulan pembukuan transfer.</p></header>
+        <div class="divide-y divide-slate-100 px-5">
+            {% for honor in legacy_payments %}
+            <article class="py-4">
+                <h4 class="font-bold text-slate-900">Honor {{ honor.bulan|date:'F Y' }}</h4>
+                <p class="mt-1 text-xl font-black text-emerald-700">{{ honor.jumlah_rupiah }}</p>
+                <p class="mt-1 text-sm text-slate-500">Ditransfer {{ honor.tanggal_transfer|date:'d M Y'|default:'Tanggal belum tercatat' }}</p>
+                <details class="mt-3">
+                    <summary class="cursor-pointer text-sm font-bold text-brand-700">Lihat detail honor</summary>
+                    <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+                        <div><dt class="text-slate-500">Honor sebelum potongan</dt><dd class="font-bold text-slate-900">{{ honor.honor_sebelum_potongan_rupiah }}</dd></div>
+                        <div><dt class="text-slate-500">Biaya admin</dt><dd class="font-bold text-slate-900">{{ honor.biaya_admin_rupiah }}</dd></div>
+                        <div><dt class="text-slate-500">Total setelah potongan</dt><dd class="font-bold text-brand-700">{{ honor.jumlah_rupiah }}</dd></div>
+                    </dl>
+                </details>
+                {% if honor.bukti_transfer %}<a class="mt-2 inline-flex font-bold text-brand-700" href="{{ honor.bukti_transfer.url }}" target="_blank" rel="noreferrer">Lihat bukti transfer</a>{% endif %}
+            </article>
+            {% endfor %}
+            {% for payment in batch_payments %}
+            <article class="py-4">
+                <h4 class="font-bold text-slate-900">Honor {{ payment.honor.bulan|date:'F Y' }} · Pembayaran #{{ payment.batch_id }}</h4>
+                <p class="mt-1 text-xl font-black text-emerald-700">Rp {{ payment.nominal|floatformat:'2g' }}</p>
+                <p class="mt-1 text-sm text-slate-500">Ditransfer {{ payment.tanggal_transfer|date:'d M Y' }}</p>
+                {% if payment.bukti_transfer %}<a class="mt-2 inline-flex font-bold text-brand-700" href="{{ payment.bukti_transfer.url }}" target="_blank" rel="noreferrer">Lihat bukti transfer</a>{% endif %}
+            </article>
+            {% endfor %}
+            {% if not legacy_payments and not batch_payments %}<p class="py-6 text-sm text-slate-500">Belum ada transfer yang tercatat untuk pilihan ini.</p>{% endif %}
+        </div>
+    </section>
 </section>
 {% endblock %}

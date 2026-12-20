@@ -1642,7 +1642,8 @@ class PenggunaAuthTests(TestCase):
         self.assertFalse(pengguna.is_verified)
         self.assertNotIn('pengguna_id', self.client.session)
         kode = self.client.session['pengguna_otp']['code']
-        self.assertContains(response, f'{settings.PUBLIC_ACCESS_BASE_URL}/pengguna/register/verifikasi/?kode={kode}')
+        self.assertNotContains(response, f'?kode={kode}')
+        self.assertNotContains(response, kode)
 
         response = self.client.post(reverse('pengguna:verify_register'), {'kode': kode})
         pengguna.refresh_from_db()
@@ -1675,7 +1676,7 @@ class PenggunaAuthTests(TestCase):
         self.assertFalse(Pengguna.objects.filter(email='alamat.palsu@gmail.com').exists())
 
     @patch('apps.pengguna.forms.validate_human_face_photo')
-    def test_register_link_verifikasi_langsung_mengaktifkan_akun(self, _mock_validate_face):
+    def test_register_kode_di_url_tidak_mengaktifkan_akun(self, _mock_validate_face):
         response = self.client.post(
             reverse('pengguna:register'),
             {
@@ -1702,6 +1703,13 @@ class PenggunaAuthTests(TestCase):
         response = self.client.get(reverse('pengguna:verify_register'), {'kode': kode})
         pengguna.refresh_from_db()
 
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(pengguna.is_verified)
+        self.assertNotIn('pengguna_id', self.client.session)
+        self.assertEqual(self.client.session['pengguna_otp']['code'], kode)
+
+        response = self.client.post(reverse('pengguna:verify_register'), {'kode': kode})
+        pengguna.refresh_from_db()
         self.assertRedirects(response, reverse('dashboard:home'))
         self.assertTrue(pengguna.is_verified)
         self.assertEqual(self.client.session['pengguna_id'], pengguna.pk)

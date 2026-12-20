@@ -1,8 +1,34 @@
 from django.db.models import Q
+from django.utils import timezone
 
-from apps.pendaftaran_asleb.models import MataKuliahAsleb, PeriodeAsleb
+from apps.pendaftaran_asleb.models import AslabAssignment, AslabSlot, MataKuliahAsleb, PendaftaranAsleb, PeriodeAsleb, RiwayatAsleb
 
 from .models import ArsipRekapNilaiPraktikum, Asleb, HasilPraktikumMahasiswa
+
+
+def asleb_grade_archives(nim):
+    """Match the assistant's actual course and period, including legacy history."""
+    completed = PeriodeAsleb.objects.filter(selesai__lt=timezone.localdate())
+    pairs = set(AslabAssignment.objects.filter(
+        asleb__nim=nim, slot__periode__in=completed,
+        status=AslabAssignment.STATUS_COMPLETED,
+    ).values_list('slot__periode_id', 'slot__matkul_id'))
+    pairs.update(RiwayatAsleb.objects.filter(
+        nim=nim, periode__in=completed,
+    ).values_list('periode_id', 'matkul_id'))
+    pairs.update(PendaftaranAsleb.objects.filter(
+        nim=nim, periode__in=completed, status='digenerate', matkul__isnull=False,
+    ).values_list('periode_id', 'matkul_id'))
+    for asleb in Asleb.objects.filter(nim=nim, periode_aktif__in=completed):
+        if asleb.matkul:
+            pairs.update(
+                (asleb.periode_aktif_id, matkul.pk)
+                for matkul in MataKuliahAsleb.objects.all() if str(matkul) == asleb.matkul
+            )
+    allowed = Q(pk__in=[])
+    for period_id, matkul_id in pairs:
+        allowed |= Q(periode_id=period_id, matkul_id=matkul_id)
+    return ArsipRekapNilaiPraktikum.objects.filter(allowed)
 
 
 def exclude_archived_grades(queryset, matkul_ids):
@@ -55,8 +81,6 @@ def archive_grade_recaps(period_course_ids):
 def backfill_completed_grade_recaps(today=None):
     from django.utils import timezone
 
-    from apps.pendaftaran_asleb.models import AslabSlot, PendaftaranAsleb, RiwayatAsleb
-
     today = today or timezone.localdate()
     completed_ids = list(PeriodeAsleb.objects.filter(selesai__lt=today).values_list('pk', flat=True))
     pairs = set(PendaftaranAsleb.objects.filter(
@@ -68,9 +92,7 @@ def backfill_completed_grade_recaps(today=None):
     pairs.update(AslabSlot.objects.filter(
         periode_id__in=completed_ids,
     ).values_list('periode_id', 'matkul_id'))
-    for asleb in Asleb.objects.filter(
-        periode_aktif_id__in=completed_ids,
-    ):
+    for asleb in Asleb.objects.filter(periode_aktif_id__in=completed_ids):
         if asleb.matkul:
             pairs.update(
                 (asleb.periode_aktif_id, matkul.pk)

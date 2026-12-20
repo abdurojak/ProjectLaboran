@@ -1,6 +1,20 @@
 from .models import PesertaPraktikum
 
 
+def can_access_asleb_history(pengguna):
+    if not pengguna:
+        return False
+    if pengguna.role == 'asisten_lab':
+        return True
+    if pengguna.role != 'mahasiswa':
+        return False
+    from apps.pendaftaran_asleb.models import RiwayatAsleb
+    from .models import Asleb
+
+    return (Asleb.objects.filter(nim=pengguna.nim_nik).exists()
+            or RiwayatAsleb.objects.filter(nim=pengguna.nim_nik).exists())
+
+
 def get_attendance_source_for_slot(asleb, jadwal, attendance_date):
     from .models import AbsensiAsleb, AbsensiMasukAsleb
 
@@ -16,14 +30,24 @@ def get_attendance_source_for_slot(asleb, jadwal, attendance_date):
 
 
 def get_attendance_count_for_slot(asleb, jadwal, attendance_date):
+    from django.db.models import Q
+
     from .models import AbsensiAsleb, AbsensiMasukAsleb
 
+    # Rescheduling a class must not reset the daily limit for the same course.
+    slot = Q(jadwal=jadwal)
+    if jadwal and jadwal.mata_kuliah and jadwal.kelas:
+        slot |= Q(
+            jadwal__mata_kuliah=jadwal.mata_kuliah,
+            jadwal__kelas=jadwal.kelas,
+            jadwal__pengampu=jadwal.pengampu,
+        )
     return (
         AbsensiAsleb.objects.filter(
-            asleb=asleb, jadwal=jadwal, tanggal_praktikum=attendance_date,
+            slot, asleb=asleb, tanggal_praktikum=attendance_date,
         ).count()
         + AbsensiMasukAsleb.objects.filter(
-            asleb=asleb, jadwal=jadwal, tanggal_absensi=attendance_date,
+            slot, asleb=asleb, tanggal_absensi=attendance_date,
         ).count()
     )
 
