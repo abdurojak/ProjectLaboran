@@ -9,6 +9,8 @@ from .jwt_service import decode_token, get_active_session
 
 
 def has_mobile_access(pengguna):
+    if pengguna.role == 'laboran' and pengguna.must_change_password:
+        return False
     if pengguna.role in {'laboran', 'mahasiswa'}:
         return True
     return bool(
@@ -19,6 +21,10 @@ def has_mobile_access(pengguna):
 
 class PenggunaJWTAuthentication(BaseAuthentication):
     keyword = b'bearer'
+
+    def authenticate_header(self, request):
+        # The Android client refreshes expired credentials on 401, not on role denials.
+        return 'Bearer'
 
     def authenticate(self, request):
         header = get_authorization_header(request).split()
@@ -32,7 +38,9 @@ class PenggunaJWTAuthentication(BaseAuthentication):
             raise AuthenticationFailed('Token tidak valid.') from exc
         payload = decode_token(raw_token, 'access')
         get_active_session(payload)
-        pengguna = Pengguna.objects.filter(pk=payload['sub'], is_verified=True).first()
+        pengguna = Pengguna.objects.filter(
+            pk=payload['sub'], is_verified=True, session_version=payload.get('session_version', 0),
+        ).first()
         if not pengguna:
             raise AuthenticationFailed('Akun tidak ditemukan atau belum diverifikasi.')
         sync_expired_asleb_periods()

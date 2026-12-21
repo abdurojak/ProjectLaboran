@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import mimetypes
 import os
+import sys
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -78,9 +79,10 @@ APPLICATION_COOKIE_PATH = f'{URL_PREFIX}/' if URL_PREFIX else '/'
 SESSION_COOKIE_PATH = APPLICATION_COOKIE_PATH
 CSRF_COOKIE_PATH = APPLICATION_COOKIE_PATH
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'False') == 'True'
-SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', 'False') == 'True'
-CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', 'False') == 'True'
+HTTPS_SITE = not DEBUG and PUBLIC_ACCESS_BASE_URL.strip().lower().startswith('https://')
+SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', str(HTTPS_SITE)) == 'True'
+SESSION_COOKIE_SECURE = HTTPS_SITE or os.getenv('SESSION_COOKIE_SECURE') == 'True'
+CSRF_COOKIE_SECURE = HTTPS_SITE or os.getenv('CSRF_COOKIE_SECURE') == 'True'
 SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0'))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv('SECURE_HSTS_INCLUDE_SUBDOMAINS', 'False') == 'True'
 SECURE_HSTS_PRELOAD = os.getenv('SECURE_HSTS_PRELOAD', 'False') == 'True'
@@ -319,4 +321,5 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'ricardo.dharma@trisakti.ac
 
 if USE_SQLITE_FOR_TESTS:
     EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
-    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+    if 'test' in sys.argv:
+        PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']

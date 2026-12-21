@@ -188,9 +188,9 @@ class PenggunaLoginRequiredMiddleware:
                     return self.get_response(request)
                 return redirect(f'{login_url}?next={public_path}')
 
-            if not pengguna.is_verified:
+            if not pengguna.is_verified or request.session.get('session_version', 0) != pengguna.session_version:
                 request.session.flush()
-                return redirect(login_url)
+                return self.disable_client_cache(redirect(login_url))
 
             from apps.pendaftaran_asleb.services import sync_expired_asleb_periods
             sync_expired_asleb_periods()
@@ -274,7 +274,7 @@ class PenggunaLoginRequiredMiddleware:
                     return redirect('dashboard:home')
 
         response = self.get_response(request)
-        if path in internal_urls - {self.internal_path(health_url)} or (
+        if path.startswith('/api/') or path in internal_urls - {self.internal_path(health_url)} or (
             pengguna_id and not is_exempt
         ):
             self.disable_client_cache(response)

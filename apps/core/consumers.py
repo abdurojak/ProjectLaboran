@@ -3,7 +3,7 @@ import json
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
-from apps.pengguna.models import Pengguna
+from apps.pengguna.sessions import session_group, socket_user
 
 from .models import PercakapanBantuan, PesanBantuan
 from .realtime import serialize_help_message
@@ -14,17 +14,24 @@ class BantuanChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         self.percakapan_id = self.scope['url_route']['kwargs']['percakapan_id']
         self.group_name = f'bantuan_{self.percakapan_id}'
-        self.pengguna = await self.get_pengguna()
-        self.percakapan = await self.get_allowed_conversation()
+        self.pengguna = await socket_user(self.scope)
+        self.percakapan = await self.get_allowed_conversation() if self.pengguna else None
 
         if not self.pengguna or not self.percakapan:
             await self.close(code=4403)
             return
 
+        self.account_group = session_group(self.pengguna)
+        await self.channel_layer.group_add(self.account_group, self.channel_name)
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
 
+    async def account_revoked(self, event):
+        await self.close(code=4401)
+
     async def disconnect(self, close_code):
+        if hasattr(self, 'account_group'):
+            await self.channel_layer.group_discard(self.account_group, self.channel_name)
         if hasattr(self, 'group_name'):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
@@ -37,6 +44,8 @@ class BantuanChatConsumer(AsyncWebsocketConsumer):
         except json.JSONDecodeError:
             return
 
+        if not isinstance(payload, dict):
+            return
         action = payload.get('action', 'message')
         if action == 'typing':
             await self.channel_layer.group_send(
@@ -75,7 +84,9 @@ class BantuanChatConsumer(AsyncWebsocketConsumer):
                 )
             return
 
-        content = (payload.get('pesan') or '').strip()[:1000]
+        if not isinstance(payload.get('pesan'), str):
+            return
+        content = payload['pesan'].strip()[:1000]
         if not content:
             return
 
@@ -119,16 +130,6 @@ class BantuanChatConsumer(AsyncWebsocketConsumer):
             'sender_role': event.get('sender_role'),
             'state': event.get('state') or 'online',
         }))
-
-    @database_sync_to_async
-    def get_pengguna(self):
-        pengguna_id = self.scope.get('session', {}).get('pengguna_id')
-        if not pengguna_id:
-            return None
-        try:
-            return Pengguna.objects.get(pk=pengguna_id)
-        except Pengguna.DoesNotExist:
-            return None
 
     @database_sync_to_async
     def get_allowed_conversation(self):

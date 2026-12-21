@@ -5,7 +5,8 @@ from datetime import timedelta
 from urllib.parse import urlencode, urljoin
 
 from django.contrib import messages
-from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.hashers import check_password
+from django.db import transaction
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, Max, Q
@@ -44,6 +45,7 @@ from .forms import (
 )
 from .cv import build_cv_pdf
 from .models import Fakultas, PengalamanPengguna, Pengguna, PesanPribadi, Prodi, School
+from .sessions import change_password, revoke_previous_sessions, start_user_session
 
 
 OTP_SESSION_KEY = 'pengguna_otp'
@@ -151,6 +153,7 @@ def store_otp(request, purpose, pengguna, method, extra=None):
     otp_data = {
         'purpose': purpose,
         'pengguna_id': pengguna.pk if pengguna else None,
+        'session_version': pengguna.session_version if pengguna else 0,
         'method': method,
         'code': code,
         'attempts': 0,
@@ -442,6 +445,17 @@ class PenggunaUpdateView(AdminPenggunaRequiredMixin, UpdateView):
         # Menu Pengguna mengelola Laboran, Asisten Lab, dan Mahasiswa saja.
         return super().get_queryset().exclude(role='admin')
 
+    @transaction.atomic
+    def form_valid(self, form):
+        previous = get_object_or_404(self.get_queryset().select_for_update(), pk=form.instance.pk)
+        if form.instance.session_version != previous.session_version:
+            form.add_error(None, 'Akses akun sudah berubah. Muat ulang data pengguna.')
+            return self.form_invalid(form)
+        if form.cleaned_data.get('password') or {'role', 'is_verified', 'nim_nik'} & set(form.changed_data):
+            form.instance.session_version += 1
+            revoke_previous_sessions(previous)
+        return super().form_valid(form)
+
 
 class PenggunaDeleteView(AdminPenggunaRequiredMixin, PostOnlyDeleteMixin, DeleteView):
     model = Pengguna
@@ -537,12 +551,14 @@ class PenggunaChangePasswordView(View):
         form = ChangePasswordForm(request.POST, current_password_hash=pengguna.password)
 
         if form.is_valid():
-            pengguna.password = make_password(form.cleaned_data['password'])
-            pengguna.must_change_password = bool(
-                pengguna.role == 'laboran' and current.pk != pengguna.pk
-            )
-            pengguna.save(update_fields=['password', 'must_change_password', 'diperbarui_pada'])
+            if not change_password(
+                pengguna, form.cleaned_data['password'],
+                must_change_password=pengguna.role == 'laboran' and current.pk != pengguna.pk,
+            ):
+                messages.error(request, 'Password sudah berubah. Silakan coba lagi.')
+                return redirect('pengguna:detail', pk=pk)
             if current.pk == pengguna.pk:
+                start_user_session(request, pengguna)
                 request.session.pop('password_change_required', None)
             messages.success(request, 'Password pengguna berhasil diganti.')
         else:
@@ -575,10 +591,9 @@ class LaboranForcePasswordChangeView(FormView):
 
     def form_valid(self, form):
         pengguna = self.request.current_pengguna
-        password = form.cleaned_data['password']
-        pengguna.password = make_password(password)
-        pengguna.must_change_password = False
-        pengguna.save(update_fields=['password', 'must_change_password', 'diperbarui_pada'])
+        if not change_password(pengguna, form.cleaned_data['password'], must_change_password=False):
+            return redirect('pengguna:login')
+        start_user_session(self.request, pengguna)
         self.request.session.pop('password_change_required', None)
         messages.success(self.request, 'Password berhasil diperbarui. Sekarang Anda dapat menggunakan LabHub.')
         return redirect('dashboard:home')
@@ -823,8 +838,8 @@ class PenggunaLoginView(FormView):
     def form_valid(self, form):
         pengguna = form.cleaned_data['pengguna']
         cache.delete(login_attempt_cache_key(self.request))
-        self.request.session.cycle_key()
         if not pengguna.is_verified:
+            self.request.session.cycle_key()
             self.request.session.pop('pengguna_id', None)
             self.request.session[PENDING_REGISTER_USER_KEY] = pengguna.pk
             pending = get_pending_otp(self.request, 'register')
@@ -832,7 +847,7 @@ class PenggunaLoginView(FormView):
                 self.request.session.pop(OTP_SESSION_KEY, None)
             messages.info(self.request, 'Akun belum aktif. Masukkan kode dari email atau pilih Kirim ulang kode untuk melanjutkan verifikasi.')
             return redirect('pengguna:verify_register')
-        self.request.session['pengguna_id'] = pengguna.pk
+        start_user_session(self.request, pengguna)
         if pengguna.role == 'laboran' and pengguna.must_change_password:
             self.request.session['password_change_required'] = True
             messages.warning(self.request, 'Password masih menggunakan password sementara. Buat password baru untuk melanjutkan.')
@@ -945,8 +960,7 @@ class PenggunaVerifyRegisterView(FormView):
         self.request.session.pop(OTP_SESSION_KEY, None)
         self.request.session.pop(PENDING_REGISTER_USER_KEY, None)
         cache.delete(otp_resend_cache_key(self.request, pengguna))
-        self.request.session.cycle_key()
-        self.request.session['pengguna_id'] = pengguna.pk
+        start_user_session(self.request, pengguna)
         if linked_count:
             messages.success(
                 self.request,
@@ -1000,7 +1014,9 @@ class VerifyResetPasswordView(FormView):
 
     def dispatch(self, request, *args, **kwargs):
         otp = get_pending_otp(request, 'reset_password')
-        self.reset_pengguna = Pengguna.objects.filter(pk=otp['pengguna_id']).first() if otp else None
+        self.reset_pengguna = Pengguna.objects.filter(
+            pk=otp['pengguna_id'], session_version=otp.get('session_version', 0),
+        ).first() if otp else None
         if not self.reset_pengguna:
             messages.warning(request, 'Proses reset tidak aktif. Silakan cari akun kembali.')
             return redirect('pengguna:forgot_password')
@@ -1026,6 +1042,7 @@ class VerifyResetPasswordView(FormView):
         self.request.session.cycle_key()
         self.request.session[RESET_PASSWORD_VERIFIED_KEY] = {
             'pengguna_id': self.reset_pengguna.pk,
+            'session_version': self.reset_pengguna.session_version,
             'expires_at': (timezone.now() + timedelta(minutes=OTP_EXPIRE_MINUTES)).isoformat(),
         }
         return redirect('pengguna:reset_password')
@@ -1039,7 +1056,9 @@ class ResetPasswordView(FormView):
     def dispatch(self, request, *args, **kwargs):
         verified = request.session.get(RESET_PASSWORD_VERIFIED_KEY) or {}
         expires_at = verified.get('expires_at')
-        self.reset_pengguna = Pengguna.objects.filter(pk=verified.get('pengguna_id')).first()
+        self.reset_pengguna = Pengguna.objects.filter(
+            pk=verified.get('pengguna_id'), session_version=verified.get('session_version', 0),
+        ).first()
         if not self.reset_pengguna or not expires_at or timezone.now() > timezone.datetime.fromisoformat(expires_at):
             request.session.pop(RESET_PASSWORD_VERIFIED_KEY, None)
             messages.warning(request, 'Verifikasi kode belum selesai atau sudah kedaluwarsa.')
@@ -1057,10 +1076,10 @@ class ResetPasswordView(FormView):
             form.add_error('password', 'Password baru tidak boleh sama dengan password yang sedang digunakan.')
             return self.form_invalid(form)
 
-        pengguna.password = make_password(form.cleaned_data['password'])
-        pengguna.is_verified = True
-        pengguna.save(update_fields=['password', 'is_verified', 'diperbarui_pada'])
         self.request.session.pop(RESET_PASSWORD_VERIFIED_KEY, None)
+        if not change_password(pengguna, form.cleaned_data['password'], is_verified=True):
+            messages.error(self.request, 'Verifikasi sudah berakhir. Silakan minta kode baru.')
+            return redirect('pengguna:forgot_password')
         messages.success(self.request, 'Password berhasil diganti. Silakan login dengan password baru.')
         return redirect(self.success_url)
 

@@ -10,6 +10,7 @@ https://docs.djangoproject.com/en/5.2/howto/deployment/asgi/
 import os
 
 from channels.routing import ProtocolTypeRouter, URLRouter
+from channels.security.websocket import AllowedHostsOriginValidator
 from channels.sessions import SessionMiddlewareStack
 from django.conf import settings
 from django.core.asgi import get_asgi_application
@@ -27,7 +28,7 @@ async def prefixed_websocket_application(scope, receive, send):
     prefix = (settings.FORCE_SCRIPT_NAME or '').rstrip('/')
     if prefix and scope['path'].startswith(f'{prefix}/') and not scope.get('root_path'):
         scope = {**scope, 'root_path': prefix}
-    await websocket_application(scope, receive, send)
+    await AllowedHostsOriginValidator(websocket_application)(scope, receive, send)
 
 
 application = ProtocolTypeRouter({

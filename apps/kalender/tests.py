@@ -100,14 +100,48 @@ class NotificationRealtimeTests(TransactionTestCase):
         session = SessionStore()
         session['pengguna_id'] = pengguna.pk
         session.save()
-        return [(b'cookie', f'{settings.SESSION_COOKIE_NAME}={session.session_key}'.encode())]
+        return [
+            (b'origin', b'https://testserver'),
+            (b'cookie', f'{settings.SESSION_COOKIE_NAME}={session.session_key}'.encode()),
+        ]
 
     def test_websocket_notifikasi_menolak_pengguna_tanpa_login(self):
         async def scenario():
-            socket = WebsocketCommunicator(application, '/ws/notifikasi/')
+            socket = WebsocketCommunicator(application, '/ws/notifikasi/', headers=[(b'origin', b'https://testserver')])
             connected, close_code = await socket.connect()
             self.assertFalse(connected)
             self.assertEqual(close_code, 4401)
+
+        async_to_sync(scenario)()
+
+    def test_origin_di_luar_labhub_ditolak(self):
+        headers = self.session_headers(self.mahasiswa)
+        headers[0] = (b'origin', b'https://other.invalid')
+
+        async def scenario():
+            socket = WebsocketCommunicator(application, '/ws/notifikasi/', headers=headers)
+            connected, _ = await socket.connect()
+            self.assertFalse(connected)
+            await socket.disconnect()
+
+        async_to_sync(scenario)()
+
+    def test_notifikasi_berhenti_ketika_password_berubah(self):
+        from channels.db import database_sync_to_async
+        from apps.pengguna.sessions import change_password
+
+        headers = self.session_headers(self.mahasiswa)
+
+        async def scenario():
+            socket = WebsocketCommunicator(application, '/ws/notifikasi/', headers=headers)
+            connected, _ = await socket.connect()
+            self.assertTrue(connected)
+            await socket.receive_json_from()
+            await database_sync_to_async(change_password)(self.mahasiswa, 'sandiBaru-2026')
+            event = await socket.receive_output()
+            self.assertEqual(event['type'], 'websocket.close')
+            self.assertEqual(event['code'], 4401)
+            await socket.disconnect()
 
         async_to_sync(scenario)()
 

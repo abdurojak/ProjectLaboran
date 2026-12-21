@@ -13,7 +13,7 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.db import IntegrityError
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.test.utils import override_script_prefix
 from django.urls import reverse
 from django.utils import timezone
@@ -441,8 +441,35 @@ class PenggunaViewTests(TestCase):
         self.assertRedirects(response, reverse('pengguna:manage_list'))
         self.assertEqual(target.nama_pengguna, 'Andi Updated')
         self.assertEqual(target.password, password_lama)
+        self.assertEqual(target.session_version, 0)
         self.assertEqual(target.role, 'laboran')
         self.assertTrue(target.is_verified)
+
+    def test_admin_password_edit_revokes_previous_sessions(self):
+        from apps.mobile_api.jwt_service import create_token_pair
+
+        target = Pengguna.objects.create(
+            nama_pengguna='Laboran Uji', nim_nik='3301002', email='uji@example.com',
+            password='rahasia123', no_hp='081234567890', alamat='Jakarta',
+            fakultas='Teknologi Industri', prodi='Informatika', gender='laki_laki', role='laboran',
+        )
+        tokens = create_token_pair(target)
+        fields = ('nama_pengguna', 'nim_nik', 'email', 'no_hp', 'alamat', 'fakultas', 'prodi', 'gender', 'role')
+        self.client.post(reverse('pengguna:update', args=[target.pk]), {
+            **{field: getattr(target, field) for field in fields},
+            'password': 'rahasia-baru-2026', 'is_verified': 'on',
+        })
+        target.refresh_from_db()
+        self.assertTrue(target.must_change_password)
+        self.assertTrue(check_password('rahasia-baru-2026', target.password))
+        self.assertEqual(target.session_version, 1)
+        mobile = Client()
+        profile = mobile.get(reverse('mobile_api:profile'), HTTP_AUTHORIZATION='Bearer ' + tokens['access'])
+        self.assertEqual(profile.status_code, 401)
+        login = mobile.post(reverse('mobile_api:login'), {
+            'identifier': target.email, 'password': 'rahasia-baru-2026',
+        })
+        self.assertEqual(login.status_code, 403)
 
     def test_admin_dapat_mengubah_status_verified_pengguna(self):
         target = Pengguna.objects.create(
@@ -1148,6 +1175,8 @@ class PenggunaAuthTests(TestCase):
         )
 
     def test_login_menggunakan_nim_nik_dan_password(self):
+        self.client.get(reverse('pengguna:login'))
+        old_csrf = self.client.cookies[settings.CSRF_COOKIE_NAME].value
         response = self.client.post(
             reverse('pengguna:login'),
             {
@@ -1159,6 +1188,50 @@ class PenggunaAuthTests(TestCase):
 
         self.assertRedirects(response, reverse('dashboard:home'))
         self.assertEqual(self.client.session['pengguna_id'], self.pengguna.pk)
+        self.assertNotEqual(self.client.cookies[settings.CSRF_COOKIE_NAME].value, old_csrf)
+
+    def test_password_change_keeps_current_session_and_ends_other_sessions(self):
+        from apps.mobile_api.jwt_service import create_token_pair
+        from apps.mobile_api.models import MobilePushDevice, MobileSession
+
+        other = Client()
+        for client in (self.client, other):
+            client.post(reverse('pengguna:login'), {
+                'jenis_login': 'mahasiswa', 'nim_nik': self.pengguna.nim_nik, 'password': 'rahasia123',
+            })
+            self.assertEqual(client.session['pengguna_id'], self.pengguna.pk)
+        mobile = Client()
+        tokens = create_token_pair(self.pengguna)
+        device = MobilePushDevice.objects.create(
+            session=MobileSession.objects.get(pengguna=self.pengguna), token='test-session-device',
+        )
+        auth = {'HTTP_AUTHORIZATION': 'Bearer ' + tokens['access']}
+        profile = mobile.get(reverse('mobile_api:profile'), **auth)
+        self.assertEqual(profile.status_code, 200)
+        self.assertIn('no-store', profile['Cache-Control'])
+        old_key = self.client.session.session_key
+        self.client.post(reverse('pengguna:change_password', args=[self.pengguna.pk]), {
+            'password': 'passwordbaru123', 'password_confirmation': 'passwordbaru123',
+        })
+        self.assertNotEqual(old_key, self.client.session.session_key)
+        self.assertEqual(self.client.get(reverse('dashboard:home')).status_code, 200)
+        self.assertRedirects(other.get(reverse('dashboard:home')), reverse('pengguna:login'))
+        self.assertNotIn('pengguna_id', other.session)
+        self.assertFalse(MobilePushDevice.objects.filter(pk=device.pk).exists())
+        self.assertEqual(mobile.get(reverse('mobile_api:profile'), **auth).status_code, 401)
+        refresh = mobile.post(reverse('mobile_api:refresh'), {'refresh': tokens['refresh']})
+        self.assertIn(refresh.status_code, (401, 403))
+
+    def test_password_change_invalidates_an_earlier_reset_verification(self):
+        from .sessions import change_password
+
+        self.client.post(reverse('pengguna:forgot_password'), {'nim_nik': self.pengguna.email})
+        code = self.client.session['pengguna_otp']['code']
+        self.client.post(reverse('pengguna:verify_reset_password'), {'kode': code})
+        self.assertIn('reset_password_verified', self.client.session)
+        self.assertTrue(change_password(self.pengguna, 'sandiBaru-2026'))
+        self.assertRedirects(self.client.get(reverse('pengguna:reset_password')), reverse('pengguna:forgot_password'))
+        self.assertNotIn('reset_password_verified', self.client.session)
 
     def test_laboran_dengan_password_sementara_langsung_diarahkan_ganti_password(self):
         self.pengguna.role = 'laboran'

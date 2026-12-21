@@ -361,6 +361,11 @@ class LoginView(APIView):
             return api_error('Identitas atau password salah.', 'invalid_credentials', status.HTTP_401_UNAUTHORIZED)
         if not pengguna.is_verified:
             return api_error('Akun belum diverifikasi.', 'account_unverified', status.HTTP_403_FORBIDDEN)
+        if pengguna.role == 'laboran' and pengguna.must_change_password:
+            return api_error(
+                'Ubah password sementara di web LabHub sebelum masuk ke aplikasi.',
+                'password_change_required', status.HTTP_403_FORBIDDEN,
+            )
         sync_expired_asleb_periods()
         pengguna.refresh_from_db(fields=['role'])
         if not has_mobile_access(pengguna):
@@ -390,7 +395,9 @@ class RefreshTokenView(APIView):
             for_update=True,
             require_refresh_jti=True,
         )
-        pengguna = Pengguna.objects.filter(pk=payload['sub'], is_verified=True).first()
+        pengguna = Pengguna.objects.filter(
+            pk=payload['sub'], is_verified=True, session_version=payload.get('session_version', 0),
+        ).first()
         if not pengguna or not has_mobile_access(pengguna):
             revoke_session(session)
             return api_error('Akses aplikasi mobile sudah tidak aktif.', 'role_not_allowed', status.HTTP_403_FORBIDDEN)

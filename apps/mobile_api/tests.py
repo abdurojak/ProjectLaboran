@@ -331,7 +331,9 @@ class MobileAbsensiApiTests(TestCase):
 
         self.assertEqual(logout.status_code, 204)
         self.assertIsNotNone(MobileSession.objects.get().revoked_at)
-        self.assertEqual(self.client.get(reverse('mobile_api:profile')).status_code, 403)
+        invalid_session = self.client.get(reverse('mobile_api:profile'))
+        self.assertEqual(invalid_session.status_code, 401)
+        self.assertEqual(invalid_session['WWW-Authenticate'], 'Bearer')
         self.client.credentials()
         refresh_response = self.client.post(
             reverse('mobile_api:refresh'), {'refresh': refresh}, format='json'
@@ -832,7 +834,10 @@ class MobileAbsensiApiTests(TestCase):
     def test_push_device_perlu_login_dan_dihapus_saat_logout(self):
         url = reverse('mobile_api:push_device')
         token = 'fcm-' + 'x' * 64
-        self.assertEqual(self.client.post(url, {'token': token}, format='json').status_code, 403)
+        anonymous = self.client.post(url, {'token': token}, format='json')
+        self.assertEqual(anonymous.status_code, 401)
+        self.assertEqual(anonymous['WWW-Authenticate'], 'Bearer')
+        self.assertFalse(MobilePushDevice.objects.filter(token=token).exists())
         self.authenticate()
         self.assertEqual(self.client.post(url, {'token': 'bad'}, format='json').status_code, 400)
         response = self.client.post(url, {'token': token, 'sound': 'chime'}, format='json')

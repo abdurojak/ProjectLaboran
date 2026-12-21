@@ -71,6 +71,7 @@ class Pengguna(models.Model):
     nim_nik = models.CharField('NIM/NIK', max_length=40, unique=True)
     email = models.EmailField(unique=True)
     password = models.CharField(max_length=128)
+    session_version = models.PositiveIntegerField(default=0, db_default=0, editable=False)
     no_hp = models.CharField('No HP', max_length=30)
     alamat = models.TextField()
     fakultas = models.CharField(max_length=120)

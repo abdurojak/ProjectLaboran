@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET
 from django.views.decorators.cache import never_cache
 
 from .models import Pengguna
+from .sessions import start_user_session
 
 
 SESSION_KEY = 'google_oauth_pending'
@@ -122,8 +123,7 @@ def google_callback(request):
         messages.error(request, 'Email Google belum terhubung ke akun LabHub yang aktif.')
         return redirect('pengguna:login')
 
-    request.session.cycle_key()
-    request.session['pengguna_id'] = pengguna.pk
+    start_user_session(request, pengguna)
     if pengguna.role == 'laboran' and pengguna.must_change_password:
         request.session['password_change_required'] = True
         return redirect('pengguna:force_password_change')

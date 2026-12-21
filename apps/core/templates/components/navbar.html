@@ -229,39 +229,6 @@
             transition-duration: 0ms !important;
         }
     }
-
-    .labhub-topbar [data-help-floating] {
-        position: relative;
-        inset: auto !important;
-        display: flex;
-    }
-
-    .labhub-topbar [data-help-floating] [data-labbot-pet] {
-        width: 2.75rem;
-        height: 2.75rem;
-        align-items: center;
-    }
-
-    .labhub-topbar .labbot-pet__sprite {
-        width: 3rem;
-        height: 3.25rem;
-        max-width: none;
-    }
-
-    .labhub-topbar .labbot-pet__shadow { display: none; }
-
-    .labhub-topbar .labbot-pet__bubble {
-        right: 0;
-        top: calc(100% + 1rem);
-        bottom: auto;
-        visibility: hidden;
-    }
-
-    .labhub-topbar .labbot-pet__bubble.is-visible { visibility: visible; }
-
-    @media (max-width: 374px) {
-        .labhub-topbar-brand > div:last-child { display: none; }
-    }
 </style>
 
 <header class="labhub-topbar sticky top-0 z-20">
@@ -284,20 +251,6 @@
             </a>
 
             <div class="ml-auto flex shrink-0 items-center gap-4">
-                {% if current_pengguna and current_pengguna.role != 'admin' %}
-                <div data-help-floating>
-                    <a href="{% url 'kalender:notifikasi_list' %}" class="labbot-pet__bubble block p-4" data-labbot-pet-bubble aria-live="polite">
-                        <span class="labbot-pet__bubble-title block text-xs font-black uppercase tracking-[0.16em]">LabBot</span>
-                        <span class="labbot-pet__bubble-message mt-1 block text-sm font-semibold leading-5" data-labbot-pet-bubble-message>Ada pembaruan baru.</span>
-                    </a>
-                    <button type="button" class="group relative inline-flex items-end justify-center transition" data-help-dialog-open data-labbot-pet aria-label="Buka chat bantuan" title="Chat Bantuan">
-                        <span class="labbot-pet__shadow" aria-hidden="true"></span>
-                        <canvas class="labbot-pet__sprite" data-labbot-pet-sprite width="192" height="208" aria-hidden="true"></canvas>
-                        <i data-lucide="message-circle-question" data-help-mobile-icon class="hidden h-5 w-5" aria-hidden="true"></i>
-                        <span class="sr-only">Buka chat bantuan</span>
-                    </button>
-                </div>
-                {% endif %}
                 <a href="{% url 'kalender:notifikasi_list' %}" class="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-2 shadow-md shadow-slate-950/15 transition focus:outline-none focus:ring-2 focus:ring-cyan-200/60" aria-label="Buka notifikasi" title="Notifikasi" data-realtime-notification-trigger>
                     <i data-lucide="bell" class="h-5 w-5"></i>
                     <span data-realtime-notification-count class="absolute -right-1 -top-1 {% if not unread_notification_count %}hidden {% endif %}flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-black leading-none text-white ring-2">{{ unread_notification_count|default:0 }}</span>

@@ -27,6 +27,7 @@ def create_token(pengguna, token_type, session_id, *, now=None, jti=None):
         'role': pengguna.role,
         'type': token_type,
         'sid': str(session_id),
+        'session_version': pengguna.session_version,
         'iat': now,
         'exp': now + lifetime,
         'jti': jti or uuid.uuid4().hex,

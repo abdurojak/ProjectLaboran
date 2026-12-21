@@ -45,7 +45,7 @@
         }());
     </script>
     <link rel="icon" type="image/png" href="{% static 'core/img/labhub-logo.png' %}">
-    <link rel="stylesheet" href="{% static 'core/css/labhub.min.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'core/css/labhub.min.css' %}?v=2">
     <script src="{% static 'core/vendor/lucide.min.js' %}?v=0.468.0"></script>
     {% block extra_head %}{% endblock %}
     <style>
@@ -690,7 +690,7 @@
         }
 
         [data-help-floating] [data-labbot-pet] {
-            width: 6.5rem;
+            width: 4rem;
             height: 7rem;
             padding: 0;
             border: 0 !important;
@@ -741,6 +741,9 @@
         .labbot-pet__sprite {
             width: 6rem;
             height: 6.5rem;
+            flex-shrink: 0;
+            max-width: none;
+            pointer-events: none;
             background-color: transparent !important;
             background-image: none !important;
             image-rendering: auto;
@@ -768,6 +771,7 @@
 
         .labbot-pet__bubble {
             position: absolute;
+            visibility: hidden;
             right: 5.15rem;
             bottom: 8.05rem;
             width: min(18rem, calc(100vw - 8rem));
@@ -787,6 +791,7 @@
         }
 
         .labbot-pet__bubble.is-visible {
+            visibility: visible;
             opacity: 1;
             pointer-events: auto;
             transform: translateY(0) scale(1);
@@ -2369,7 +2374,20 @@
     </div>
     {% else %}
 
-    <div class="fixed inset-0 z-[70] hidden items-end justify-center bg-slate-950/45 p-4 sm:items-center" data-help-dialog data-help-user-name="{{ current_pengguna.nama_pengguna|default:'Pengguna' }}">
+    <div class="fixed bottom-8 right-1 z-40 sm:bottom-16 md:bottom-7" data-help-floating>
+        <a href="{% url 'kalender:notifikasi_list' %}" class="labbot-pet__bubble block p-4" data-labbot-pet-bubble aria-live="polite">
+            <span class="labbot-pet__bubble-title block text-xs font-black uppercase tracking-[0.16em]">LabBot</span>
+            <span class="labbot-pet__bubble-message mt-1 block text-sm font-semibold leading-5" data-labbot-pet-bubble-message>Ada pembaruan baru.</span>
+        </a>
+        <button type="button" class="group relative inline-flex items-end justify-center transition" aria-controls="labhub-help-dialog" aria-expanded="false" data-help-dialog-open data-labbot-pet aria-label="Buka chat bantuan" title="Chat Bantuan">
+            <span class="labbot-pet__shadow" aria-hidden="true"></span>
+            <canvas class="labbot-pet__sprite" data-labbot-pet-sprite width="192" height="208" aria-hidden="true"></canvas>
+            <i data-lucide="message-circle-question" data-help-mobile-icon class="hidden h-5 w-5" aria-hidden="true"></i>
+            <span class="sr-only">Buka chat bantuan</span>
+        </button>
+    </div>
+
+    <div id="labhub-help-dialog" class="fixed inset-0 z-[70] hidden items-end justify-center bg-slate-950/45 p-4 sm:items-center" data-help-dialog data-help-user-name="{{ current_pengguna.nama_pengguna|default:'Pengguna' }}">
         <div class="surface-card flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden">
             <div class="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
                 <div>
@@ -3234,6 +3252,8 @@
 
                 function openHelpDialog() {
                     resetHelpDialogMessages();
+                    helpOpen.closest('[data-help-floating]').hidden = true;
+                    helpOpen.setAttribute('aria-expanded', 'true');
                     helpDialog.classList.remove('hidden');
                     helpDialog.classList.add('flex');
                     if (helpTextarea) {
@@ -3244,6 +3264,9 @@
                 function closeHelpDialog() {
                     helpDialog.classList.add('hidden');
                     helpDialog.classList.remove('flex');
+                    helpOpen.closest('[data-help-floating]').hidden = false;
+                    helpOpen.setAttribute('aria-expanded', 'false');
+                    helpOpen.focus({preventScroll: true});
                     resetHelpDialogMessages();
                 }
 

@@ -309,9 +309,9 @@ class GlobalBackgroundTests(TestCase):
         self.assertContains(response, "[data-help-floating] [data-labbot-pet]:active")
         self.assertContains(response, "background-color: transparent !important;")
         self.assertContains(response, "appearance: none;")
-        self.assertContains(response, ".labhub-topbar [data-help-floating]")
-        self.assertContains(response, "data-help-dialog-open data-labbot-pet")
-        self.assertNotContains(response, "bottom-8 right-1")
+        self.assertNotContains(response, ".labhub-topbar [data-help-floating]")
+        self.assertContains(response, "data-help-dialog-open data-labbot-pet", count=1)
+        self.assertContains(response, "fixed bottom-8 right-1")
         self.assertContains(response, ".labbot-pet__bubble")
         self.assertContains(response, "display: none !important;")
         self.assertContains(response, "labbot-spritesheet.png")
@@ -1049,7 +1049,10 @@ class BantuanWebSocketTests(TransactionTestCase):
         session = SessionStore()
         session['pengguna_id'] = pengguna.pk
         session.save()
-        return [(b'cookie', f'{settings.SESSION_COOKIE_NAME}={session.session_key}'.encode())]
+        return [
+            (b'origin', b'https://testserver'),
+            (b'cookie', f'{settings.SESSION_COOKIE_NAME}={session.session_key}'.encode()),
+        ]
 
     def login_client_as(self, pengguna):
         session = self.client.session
