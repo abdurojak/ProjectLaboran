@@ -56,7 +56,8 @@ class _AuthenticatedNetworkImageState extends State<AuthenticatedNetworkImage> {
               ) ??
               const Icon(Icons.broken_image_outlined);
         }
-        if (!snapshot.hasData) {
+        if (snapshot.connectionState != ConnectionState.done ||
+            !snapshot.hasData) {
           return SizedBox(
             width: widget.width,
             height: widget.height,
@@ -124,7 +125,9 @@ class _AuthenticatedCircleAvatarState extends State<AuthenticatedCircleAvatar> {
     if (headers == null) return _avatar();
     return FutureBuilder<Map<String, String>>(
       future: headers,
-      builder: (context, snapshot) => _avatar(snapshot.data),
+      builder: (context, snapshot) => _avatar(
+        snapshot.connectionState == ConnectionState.done ? snapshot.data : null,
+      ),
     );
   }
 

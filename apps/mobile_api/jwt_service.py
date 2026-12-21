@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
 
-from .models import MobileSession
+from .models import MobilePushDevice, MobileSession
 
 
 JWT_ALGORITHM = 'HS256'
@@ -37,7 +37,7 @@ def create_token(pengguna, token_type, session_id, *, now=None, jti=None):
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=JWT_ALGORITHM)
 
 
-def create_token_pair(pengguna):
+def create_token_pair(pengguna, *, previous_session=None):
     now = timezone.now()
     refresh_jti = uuid.uuid4().hex
     session = MobileSession.objects.create(
@@ -45,6 +45,10 @@ def create_token_pair(pengguna):
         refresh_jti=refresh_jti,
         expires_at=now + timedelta(days=settings.MOBILE_JWT_REFRESH_DAYS),
     )
+    if previous_session is not None:
+        MobilePushDevice.objects.filter(
+            session=previous_session, session__pengguna=pengguna,
+        ).update(session=session, updated_at=now)
     return {
         'access': create_token(pengguna, 'access', session.pk, now=now),
         'refresh': create_token(
@@ -101,3 +105,4 @@ def revoke_session(session):
     if session.revoked_at is None:
         session.revoked_at = timezone.now()
         session.save(update_fields=['revoked_at'])
+        MobilePushDevice.objects.filter(session=session).delete()

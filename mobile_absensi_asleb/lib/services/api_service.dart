@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:image_picker/image_picker.dart';
 
 import '../models/attendance.dart';
@@ -18,50 +19,76 @@ class ApiService {
     : dio = Dio(
         BaseOptions(
           baseUrl: AppConstants.apiBaseUrl,
+          followRedirects: false,
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 25),
           headers: {'Accept': 'application/json'},
         ),
       ) {
     dio.interceptors.add(
-      QueuedInterceptorsWrapper(
+      InterceptorsWrapper(
         onRequest: (options, handler) async {
-          var token = await storage.accessToken;
-          if (!_isAuthenticationPath(options.path) &&
-              token != null &&
-              _isTokenExpiring(token)) {
-            token = await _refreshAccessToken();
-            if (token == null) {
-              return handler.reject(
-                DioException(
-                  requestOptions: options,
-                  response: Response(
-                    requestOptions: options,
-                    statusCode: 401,
-                    data: const {
-                      'detail':
-                          'Sesi Anda sudah berakhir. Silakan login kembali.',
-                    },
-                  ),
-                ),
-              );
-            }
+          if (!_isApiUrl(options.uri)) {
+            return handler.reject(DioException(requestOptions: options));
           }
-          if (token != null) options.headers['Authorization'] = 'Bearer $token';
+          if (_isAuthenticationPath(options.path)) {
+            options.headers.remove('Authorization');
+            return handler.next(options);
+          }
+          final generation = _sessionGeneration;
+          options.extra['generation'] = generation;
+          var token = await storage.accessToken;
+          if (token != null && _isTokenExpiring(token)) {
+            token = await _refreshAccessToken();
+          }
+          if (generation != _sessionGeneration || token == null) {
+            return handler.reject(
+              DioException(
+                requestOptions: options,
+                response: Response(
+                  requestOptions: options,
+                  statusCode: 401,
+                  data: const {
+                    'detail':
+                        'Sesi Anda sudah berakhir. Silakan login kembali.',
+                  },
+                ),
+              ),
+            );
+          }
+          options.headers['Authorization'] = 'Bearer $token';
           handler.next(options);
         },
         onError: (error, handler) async {
+          final request = error.requestOptions;
           if (error.response?.statusCode != 401 ||
-              error.requestOptions.extra['retried'] == true) {
+              _isAuthenticationPath(request.path) ||
+              request.extra['retried'] == true ||
+              request.extra['generation'] != _sessionGeneration) {
             return handler.next(error);
           }
-          final access = await _refreshAccessToken();
-          if (access == null) return handler.next(error);
-
-          final request = error.requestOptions;
+          // A parallel request may already have rotated this session.
+          final current = await storage.accessToken;
+          if (current == null ||
+              request.extra['generation'] != _sessionGeneration) {
+            return handler.next(error);
+          }
+          if (request.headers['Authorization'] == 'Bearer $current' &&
+              await _refreshAccessToken() == null) {
+            return handler.next(error);
+          }
+          if (request.extra['generation'] != _sessionGeneration) {
+            return handler.next(error);
+          }
           request.extra['retried'] = true;
-          request.headers['Authorization'] = 'Bearer $access';
-          return handler.resolve(await dio.fetch(request));
+          if (request.data is FormData) {
+            request.data = (request.data as FormData).clone();
+          }
+          try {
+            return handler.resolve(await dio.fetch(request));
+          } on DioException catch (retryError) {
+            return handler.next(retryError);
+          }
         },
       ),
     );
@@ -71,6 +98,15 @@ class ApiService {
   final TokenStorage storage;
   void Function()? onSessionExpired;
   Future<String?>? _activeRefresh;
+  int _sessionGeneration = 0;
+  static final _base = Uri.parse(AppConstants.apiBaseUrl);
+
+  bool _isApiUrl(Uri target) =>
+      target.hasAuthority &&
+      target.userInfo.isEmpty &&
+      (target.scheme == 'https' || (kDebugMode && target.scheme == 'http')) &&
+      target.origin == _base.origin &&
+      target.path.startsWith(_base.path);
 
   bool _isAuthenticationPath(String path) =>
       path.endsWith('auth/login/') ||
@@ -109,30 +145,33 @@ class ApiService {
     final activeRefresh = _activeRefresh;
     if (activeRefresh != null) return activeRefresh;
 
-    final refresh = _performTokenRefresh();
+    final refresh = _performTokenRefresh(_sessionGeneration);
     _activeRefresh = refresh;
     return refresh.whenComplete(() {
       if (identical(_activeRefresh, refresh)) _activeRefresh = null;
     });
   }
 
-  Future<String?> _performTokenRefresh() async {
+  Future<String?> _performTokenRefresh(int generation) async {
     final refresh = await storage.refreshToken;
+    if (generation != _sessionGeneration) return null;
     if (refresh == null) {
+      await storage.clear();
       onSessionExpired?.call();
       return null;
     }
 
     try {
-      final refreshDio = Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl));
-      final response = await refreshDio.post(
+      final response = await dio.post(
         'auth/refresh/',
         data: {'refresh': refresh},
       );
+      if (generation != _sessionGeneration) return null;
       final tokens = Map<String, dynamic>.from(response.data['tokens'] as Map);
       await storage.saveTokens(tokens);
       return tokens['access'] as String;
     } catch (_) {
+      if (generation != _sessionGeneration) return null;
       await storage.clear();
       onSessionExpired?.call();
       return null;
@@ -142,16 +181,16 @@ class ApiService {
   Future<Map<String, String>> authenticatedMediaHeaders(String url) async {
     final target = Uri.tryParse(url);
     if (target == null ||
-        !target.hasAuthority ||
-        (target.scheme != 'https' && target.scheme != 'http') ||
-        target.origin != Uri.parse(dio.options.baseUrl).origin) {
+        !_isApiUrl(target) ||
+        !target.path.startsWith(_base.resolve('media/').path)) {
       return const {};
     }
+    final generation = _sessionGeneration;
     var token = await storage.accessToken;
     if (token != null && _isTokenExpiring(token)) {
       token = await _refreshAccessToken();
     }
-    if (token == null) return const {};
+    if (token == null || generation != _sessionGeneration) return const {};
     return {'Authorization': 'Bearer $token'};
   }
 
@@ -161,6 +200,8 @@ class ApiService {
         'auth/login/',
         data: {'identifier': identifier, 'password': password},
       );
+      _sessionGeneration++;
+      _activeRefresh = null;
       await storage.saveTokens(
         Map<String, dynamic>.from(response.data['tokens'] as Map),
       );
@@ -177,8 +218,11 @@ class ApiService {
       await dio.post('auth/logout/');
     } catch (_) {
       // Token lokal tetap wajib dibersihkan saat server tidak terjangkau.
+    } finally {
+      _sessionGeneration++;
+      _activeRefresh = null;
+      await storage.clear();
     }
-    await storage.clear();
   }
 
   Future<Map<String, dynamic>> profile() => _getMap('profile/');

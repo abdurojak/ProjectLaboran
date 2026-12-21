@@ -1,5 +1,5 @@
 from pathlib import PurePosixPath
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
 from django.conf import settings
 from django.db.models import Q
@@ -222,28 +222,7 @@ class PenggunaLoginRequiredMiddleware:
         if pengguna_id and path.startswith(media_url):
             if not self.can_access_media(pengguna, path, media_url):
                 return HttpResponseForbidden('Anda tidak memiliki akses ke berkas ini.')
-            response = self.get_response(request)
-            response['Cache-Control'] = 'private, no-store, no-cache, must-revalidate'
-            response['X-Content-Type-Options'] = 'nosniff'
-            media_name = unquote(path[len(media_url):]).lstrip('/')
-            suffix = PurePosixPath(media_name).suffix.lower()
-            content_type = response.get('Content-Type', '').split(';', 1)[0].lower()
-            if (
-                suffix in self.UNSAFE_INLINE_MEDIA_EXTENSIONS
-                or content_type.startswith('text/')
-                or content_type in {
-                    'application/javascript',
-                    'application/xhtml+xml',
-                    'application/xml',
-                    'image/svg+xml',
-                }
-            ):
-                filename = PurePosixPath(media_name).name or 'download'
-                response['Content-Disposition'] = (
-                    "attachment; filename*=UTF-8''" + quote(filename)
-                )
-                response['Content-Security-Policy'] = "sandbox; default-src 'none'"
-            return response
+            return self.protect_media_response(self.get_response(request), path[len(media_url):])
 
         if pengguna_id and not is_exempt:
             resolved = resolve(path)
@@ -280,10 +259,32 @@ class PenggunaLoginRequiredMiddleware:
             self.disable_client_cache(response)
         return response
 
-    def can_access_media(self, pengguna, path, media_url=None):
-        media_url = media_url or self.internal_path(settings.MEDIA_URL)
-        media_name = unquote(path[len(media_url):]).lstrip('/')
-        if not media_name:
+    @classmethod
+    def protect_media_response(cls, response, media_name):
+        cls.disable_client_cache(response)
+        response['X-Content-Type-Options'] = 'nosniff'
+        filename = PurePosixPath(media_name)
+        content_type = response.get('Content-Type', '').split(';', 1)[0].strip().lower()
+        if (
+            filename.suffix.lower() in cls.UNSAFE_INLINE_MEDIA_EXTENSIONS
+            or content_type.startswith('text/')
+            or content_type in {'application/javascript', 'application/xhtml+xml', 'application/xml', 'image/svg+xml'}
+        ):
+            response['Content-Disposition'] = "attachment; filename*=UTF-8''" + quote(filename.name)
+            response['Content-Security-Policy'] = "sandbox; default-src 'none'"
+        return response
+
+    @classmethod
+    def can_access_media(cls, pengguna, path, media_url=None):
+        media_url = media_url or cls.internal_path(settings.MEDIA_URL)
+        if not path.startswith(media_url):
+            return False
+        # Django already decoded the URL. Authorize exactly the name served by storage.
+        media_name = path[len(media_url):]
+        if (
+            any(part in {'', '.', '..'} for part in media_name.split('/'))
+            or any(char in media_name for char in ('\\', ':', '\x00'))
+        ):
             return False
 
         if media_name.startswith('pengguna/cv/'):
@@ -388,17 +389,17 @@ class PenggunaLoginRequiredMiddleware:
             from apps.asleb.views import can_access_laporan
             return can_access_laporan(pengguna, laporan)
 
-        # These folders only contain display assets, not identity, academic, or
-        # payment documents. New media folders stay private until explicitly
-        # classified above or added to this allowlist.
-        return media_name.startswith((
-            'pengguna/covers/',
-            'pengguna/backgrounds/',
-            'pengguna/',
-            'barang/',
-            'barang_tertinggal/',
-            'ruangan_lab/',
-        ))
+        folder = str(PurePosixPath(media_name).parent)
+        if folder == 'lokasi':
+            from apps.inventaris.models import Lokasi
+
+            return pengguna.role == 'laboran' and Lokasi.objects.filter(foto=media_name).exists()
+
+        # Only these exact folders contain shared display assets.
+        return folder in {
+            'pengguna/covers', 'pengguna/backgrounds', 'pengguna', 'barang',
+            'barang/galeri', 'barang_tertinggal', 'ruangan_lab',
+        }
 
     def mahasiswa_can_access(self, namespace, path, resolved, pengguna):
         if namespace == 'barang_tertinggal':

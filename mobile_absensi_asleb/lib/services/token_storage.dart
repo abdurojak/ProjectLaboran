@@ -6,7 +6,7 @@ class TokenStorage {
   static const _refreshKey = 'labhub_refresh_token';
   static const _rememberCredentialsKey = 'labhub_remember_credentials';
   static const _identifierKey = 'labhub_login_identifier';
-  static const _passwordKey = 'labhub_login_password';
+  static const _legacyPasswordKey = 'labhub_login_password';
 
   Future<String?> get accessToken => _storage.read(key: _accessKey);
   Future<String?> get refreshToken => _storage.read(key: _refreshKey);
@@ -21,37 +21,23 @@ class TokenStorage {
     await _storage.delete(key: _refreshKey);
   }
 
-  Future<({bool remember, String identifier, String password})>
-  getSavedCredentials() async {
-    final remember =
-        await _storage.read(key: _rememberCredentialsKey) == 'true';
-    if (!remember) {
-      return (remember: false, identifier: '', password: '');
+  Future<void> removeLegacyPassword() =>
+      _storage.delete(key: _legacyPasswordKey);
+
+  Future<String?> getSavedIdentifier() async {
+    if (await _storage.read(key: _rememberCredentialsKey) != 'true') {
+      return null;
     }
-
-    return (
-      remember: true,
-      identifier: await _storage.read(key: _identifierKey) ?? '',
-      password: await _storage.read(key: _passwordKey) ?? '',
-    );
+    return _storage.read(key: _identifierKey);
   }
 
-  Future<void> saveCredentials({
-    required String identifier,
-    required String password,
-  }) async {
-    await Future.wait([
-      _storage.write(key: _rememberCredentialsKey, value: 'true'),
-      _storage.write(key: _identifierKey, value: identifier.trim()),
-      _storage.write(key: _passwordKey, value: password),
-    ]);
-  }
-
-  Future<void> clearCredentials() async {
-    await Future.wait([
-      _storage.delete(key: _rememberCredentialsKey),
-      _storage.delete(key: _identifierKey),
-      _storage.delete(key: _passwordKey),
-    ]);
+  Future<void> rememberIdentifier(String? identifier) async {
+    if (identifier == null) {
+      await _storage.delete(key: _rememberCredentialsKey);
+      await _storage.delete(key: _identifierKey);
+      return;
+    }
+    await _storage.write(key: _identifierKey, value: identifier.trim());
+    await _storage.write(key: _rememberCredentialsKey, value: 'true');
   }
 }

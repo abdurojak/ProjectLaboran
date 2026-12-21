@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import F
 from django.middleware.csrf import rotate_token
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from .models import Pengguna
 
@@ -19,6 +20,19 @@ def start_user_session(request, pengguna):
 
 def session_group(pengguna):
     return f'account.{pengguna.pk}.{pengguna.session_version}'
+
+
+def browser_group(session_key):
+    # Channel names can be logged; never expose a session cookie in them.
+    digest = salted_hmac('labhub.websocket', session_key, algorithm='sha256').hexdigest()
+    return f'browser.{digest}'
+
+
+def end_user_session(request):
+    key = request.session.session_key
+    request.session.flush()
+    if key:
+        transaction.on_commit(lambda: _close_sockets(browser_group(key)), robust=True)
 
 
 @database_sync_to_async

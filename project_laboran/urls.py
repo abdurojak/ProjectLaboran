@@ -44,6 +44,10 @@ urlpatterns = [
     path('admin/', admin.site.urls),
 ]
 
+def uploaded_file(request, path):
+    return serve_media(request, path, document_root=settings.MEDIA_ROOT, show_indexes=False)
+
+
 # Uploads must always pass through PenggunaLoginRequiredMiddleware. Serving
 # MEDIA_ROOT directly from the reverse proxy would bypass document ownership
 # checks for transcripts, attendance evidence, reports, and payment receipts.
@@ -55,7 +59,6 @@ if media_prefix:
     urlpatterns.append(
         re_path(
             rf'^{re.escape(media_prefix)}/(?P<path>.*)$',
-            serve_media,
-            {'document_root': settings.MEDIA_ROOT, 'show_indexes': False},
+            uploaded_file,
         )
     )

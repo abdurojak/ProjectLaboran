@@ -1,7 +1,6 @@
 import hashlib
 import mimetypes
 from datetime import timedelta
-from pathlib import PurePosixPath
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
@@ -249,13 +248,9 @@ class MobileMediaView(APIView):
     permission_classes = [IsMobileUser]
 
     def get(self, request, path):
-        media_name = str(PurePosixPath(path)).lstrip('/')
-        if not media_name or media_name.startswith('../'):
-            raise Http404
-
+        media_name = path
         media_path = f'/media/{media_name}'
-        access_policy = PenggunaLoginRequiredMiddleware(lambda _: None)
-        if not access_policy.can_access_media(
+        if not PenggunaLoginRequiredMiddleware.can_access_media(
             request.user,
             media_path,
             media_url='/media/',
@@ -277,9 +272,7 @@ class MobileMediaView(APIView):
             file_handle,
             content_type=content_type or 'application/octet-stream',
         )
-        response['Cache-Control'] = 'private, no-store, no-cache, must-revalidate'
-        response['X-Content-Type-Options'] = 'nosniff'
-        return response
+        return PenggunaLoginRequiredMiddleware.protect_media_response(response, media_name)
 
 
 def mobile_login_attempt_key(request, identifier):
@@ -401,16 +394,17 @@ class RefreshTokenView(APIView):
         if not pengguna or not has_mobile_access(pengguna):
             revoke_session(session)
             return api_error('Akses aplikasi mobile sudah tidak aktif.', 'role_not_allowed', status.HTTP_403_FORBIDDEN)
+        tokens = create_token_pair(pengguna, previous_session=session)
         revoke_session(session)
-        return Response({'tokens': create_token_pair(pengguna)})
+        return Response({'tokens': tokens})
 
 
 class LogoutView(APIView):
     permission_classes = [IsMobileUser]
 
+    @transaction.atomic
     def post(self, request):
-        session = get_active_session(request.auth)
-        MobilePushDevice.objects.filter(session=session).delete()
+        session = get_active_session(request.auth, for_update=True)
         revoke_session(session)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -423,18 +417,19 @@ class PushDeviceView(APIView):
         sound = request.data.get('sound', 'default')
         if not isinstance(token, str) or not 20 <= len(token) <= 512 or any(char.isspace() for char in token):
             return api_error('Token perangkat tidak valid.', 'invalid_push_token')
-        if sound not in {'default', 'chime', 'soft', 'silent'}:
+        if not isinstance(sound, str) or sound not in {'default', 'chime', 'soft', 'silent'}:
             return api_error('Pilihan suara tidak valid.', 'invalid_push_sound')
-        session = get_active_session(request.auth)
         with transaction.atomic():
+            session = get_active_session(request.auth, for_update=True)
             MobilePushDevice.objects.filter(token=token).exclude(session=session).delete()
             MobilePushDevice.objects.update_or_create(
                 session=session, defaults={'token': token, 'sound': sound},
             )
         return Response({'ok': True})
 
+    @transaction.atomic
     def delete(self, request):
-        session = get_active_session(request.auth)
+        session = get_active_session(request.auth, for_update=True)
         MobilePushDevice.objects.filter(session=session).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

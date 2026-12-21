@@ -5,7 +5,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
 from apps.pengguna.models import Pengguna
-from apps.pengguna.sessions import session_group, socket_user
+from apps.pengguna.sessions import browser_group, session_group, socket_user
 
 from .models import Notifikasi
 from .realtime import role_group_name, user_group_name
@@ -20,6 +20,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
         self.groups = [
             session_group(self.pengguna),
+            browser_group(self.scope['session'].session_key),
             user_group_name(self.pengguna.pk),
             role_group_name(self.pengguna.role),
             'labhub_presence',
@@ -64,10 +65,6 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         now = timezone.now()
         Pengguna.objects.filter(pk=self.pengguna.pk).update(terakhir_aktif_pada=now)
         return now.isoformat()
-
-    async def disconnect(self, close_code):
-        for group_name in getattr(self, 'groups', []):
-            await self.channel_layer.group_discard(group_name, self.channel_name)
 
     async def realtime_event(self, event):
         await self.send(text_data=json.dumps({

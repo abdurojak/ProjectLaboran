@@ -45,7 +45,7 @@ from .forms import (
 )
 from .cv import build_cv_pdf
 from .models import Fakultas, PengalamanPengguna, Pengguna, PesanPribadi, Prodi, School
-from .sessions import change_password, revoke_previous_sessions, start_user_session
+from .sessions import change_password, end_user_session, revoke_previous_sessions, start_user_session
 
 
 OTP_SESSION_KEY = 'pengguna_otp'
@@ -1086,6 +1086,6 @@ class ResetPasswordView(FormView):
 
 class PenggunaLogoutView(View):
     def post(self, request, *args, **kwargs):
-        request.session.flush()
+        end_user_session(request)
         messages.success(request, 'Anda sudah keluar.')
         return redirect('pengguna:login')

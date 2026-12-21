@@ -16,27 +16,26 @@ class _LoginScreenState extends State<LoginScreen> {
   final _identifier = TextEditingController();
   final _password = TextEditingController();
   bool _obscure = true;
-  bool _rememberCredentials = false;
-  bool _loadingCredentials = true;
+  bool _rememberIdentifier = false;
+  bool _loadingIdentifier = true;
 
   @override
   void initState() {
     super.initState();
-    _restoreSavedCredentials();
+    _restoreIdentifier();
   }
 
-  Future<void> _restoreSavedCredentials() async {
+  Future<void> _restoreIdentifier() async {
     final saved = await context
         .read<AuthProvider>()
         .storage
-        .getSavedCredentials();
+        .getSavedIdentifier();
     if (!mounted) return;
 
-    _identifier.text = saved.identifier;
-    _password.text = saved.password;
+    if (_identifier.text.isEmpty) _identifier.text = saved ?? '';
     setState(() {
-      _rememberCredentials = saved.remember;
-      _loadingCredentials = false;
+      _rememberIdentifier = saved != null;
+      _loadingIdentifier = false;
     });
   }
 
@@ -48,18 +47,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
-    final success = await auth.login(_identifier.text, _password.text);
-    if (!success) return;
-
-    if (_rememberCredentials) {
-      await auth.storage.saveCredentials(
-        identifier: _identifier.text,
-        password: _password.text,
-      );
-    } else {
-      await auth.storage.clearCredentials();
+    if (auth.loading || !_formKey.currentState!.validate()) return;
+    final identifier = _identifier.text;
+    final remembered = _rememberIdentifier ? identifier : null;
+    if (await auth.login(identifier, _password.text)) {
+      await auth.storage.rememberIdentifier(remembered);
     }
   }
 
@@ -162,6 +155,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             TextFormField(
                               controller: _password,
                               obscureText: _obscure,
+                              autocorrect: false,
+                              enableSuggestions: false,
                               onFieldSubmitted: (_) => _submit(),
                               decoration: InputDecoration(
                                 labelText: 'Password',
@@ -184,11 +179,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 10),
                             InkWell(
                               borderRadius: BorderRadius.circular(14),
-                              onTap: _loadingCredentials
+                              onTap: _loadingIdentifier || auth.loading
                                   ? null
                                   : () => setState(
-                                      () => _rememberCredentials =
-                                          !_rememberCredentials,
+                                      () => _rememberIdentifier =
+                                          !_rememberIdentifier,
                                     ),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -198,11 +193,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                 child: Row(
                                   children: [
                                     Checkbox(
-                                      value: _rememberCredentials,
-                                      onChanged: _loadingCredentials
+                                      value: _rememberIdentifier,
+                                      onChanged:
+                                          _loadingIdentifier || auth.loading
                                           ? null
                                           : (value) => setState(
-                                              () => _rememberCredentials =
+                                              () => _rememberIdentifier =
                                                   value ?? false,
                                             ),
                                     ),
@@ -213,17 +209,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Ingat data login',
+                                            'Ingat NIM, NIK, atau email',
                                             style: TextStyle(
                                               fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          SizedBox(height: 2),
-                                          Text(
-                                            'Simpan NIM/NIK dan password dengan aman di perangkat ini.',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xFF64748B),
                                             ),
                                           ),
                                         ],

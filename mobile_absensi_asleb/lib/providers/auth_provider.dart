@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 
 import '../models/user_profile.dart';
 import '../services/api_exception.dart';
@@ -19,8 +20,14 @@ class AuthProvider extends ChangeNotifier {
 
   bool get isAuthenticated => user != null;
 
-  void _expireSession() {
+  void _clearUser() {
     user = null;
+    imageCache.clear();
+    imageCache.clearLiveImages();
+  }
+
+  void _expireSession() {
+    _clearUser();
     error = 'Sesi Anda telah berakhir. Silakan login kembali.';
     notifyListeners();
   }
@@ -29,6 +36,7 @@ class AuthProvider extends ChangeNotifier {
     initializing = true;
     notifyListeners();
     try {
+      await storage.removeLegacyPassword();
       if (await storage.accessToken != null) {
         final data = await api.profile();
         user = UserProfile.fromJson(
@@ -63,9 +71,12 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout() async {
     loading = true;
     notifyListeners();
-    await api.logout();
-    user = null;
-    loading = false;
-    notifyListeners();
+    try {
+      await api.logout();
+    } finally {
+      _clearUser();
+      loading = false;
+      notifyListeners();
+    }
   }
 }

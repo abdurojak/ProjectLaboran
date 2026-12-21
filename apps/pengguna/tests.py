@@ -2601,9 +2601,26 @@ class SensitiveMediaAccessTests(TestCase):
     def test_folder_media_tidak_dikenal_ditolak(self):
         self.login(self.owner)
 
-        response = self.client.get(f'{settings.MEDIA_URL}dokumen_rahasia/arsip.pdf')
+        for folder in ['dokumen_rahasia', 'pengguna/arsip', 'barang/dokumen']:
+            with self.subTest(folder=folder):
+                response = self.client.get(f'{settings.MEDIA_URL}{folder}/arsip.pdf')
+                self.assertEqual(response.status_code, 403)
 
-        self.assertEqual(response.status_code, 403)
+    def test_foto_lokasi_aktif_hanya_untuk_laboran(self):
+        from apps.inventaris.models import Lokasi
+
+        lokasi = Lokasi.objects.create(
+            nama_lokasi='Lemari C', foto=SimpleUploadedFile('rak.jpg', b'foto'),
+        )
+        url = lokasi.foto.url
+        self.login(self.owner)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.owner.role = 'laboran'
+        self.owner.save(update_fields=['role'])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        lokasi.foto = None
+        lokasi.save(update_fields=['foto'])
+        self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_media_html_diunduh_dan_tidak_dijalankan_inline(self):
         middleware = PenggunaLoginRequiredMiddleware(

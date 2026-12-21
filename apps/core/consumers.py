@@ -3,7 +3,7 @@ import json
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
-from apps.pengguna.sessions import session_group, socket_user
+from apps.pengguna.sessions import browser_group, session_group, socket_user
 
 from .models import PercakapanBantuan, PesanBantuan
 from .realtime import serialize_help_message
@@ -21,19 +21,17 @@ class BantuanChatConsumer(AsyncWebsocketConsumer):
             await self.close(code=4403)
             return
 
-        self.account_group = session_group(self.pengguna)
-        await self.channel_layer.group_add(self.account_group, self.channel_name)
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        self.groups = [
+            session_group(self.pengguna),
+            browser_group(self.scope['session'].session_key),
+            self.group_name,
+        ]
+        for group in self.groups:
+            await self.channel_layer.group_add(group, self.channel_name)
         await self.accept()
 
     async def account_revoked(self, event):
         await self.close(code=4401)
-
-    async def disconnect(self, close_code):
-        if hasattr(self, 'account_group'):
-            await self.channel_layer.group_discard(self.account_group, self.channel_name)
-        if hasattr(self, 'group_name'):
-            await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
     async def receive(self, text_data=None, bytes_data=None):
         if not text_data:

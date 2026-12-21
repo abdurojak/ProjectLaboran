@@ -126,6 +126,34 @@ class NotificationRealtimeTests(TransactionTestCase):
 
         async_to_sync(scenario)()
 
+    def test_logout_hanya_menutup_websocket_browser_yang_keluar(self):
+        from channels.db import database_sync_to_async
+
+        session = self.client.session
+        session['pengguna_id'] = self.mahasiswa.pk
+        session.save()
+        headers = [
+            (b'origin', b'https://testserver'),
+            (b'cookie', f'{settings.SESSION_COOKIE_NAME}={session.session_key}'.encode()),
+        ]
+        other_headers = self.session_headers(self.mahasiswa)
+
+        async def scenario():
+            browser = WebsocketCommunicator(application, '/ws/notifikasi/', headers=headers)
+            other = WebsocketCommunicator(application, '/ws/notifikasi/', headers=other_headers)
+            for socket in (browser, other):
+                self.assertTrue((await socket.connect())[0])
+                await socket.receive_json_from()
+            response = await database_sync_to_async(self.client.post)(reverse('pengguna:logout'))
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual((await browser.receive_output())['code'], 4401)
+            await other.send_json_to({'action': 'heartbeat'})
+            self.assertEqual((await other.receive_json_from())['payload']['event'], 'presence.updated')
+            await browser.disconnect()
+            await other.disconnect()
+
+        async_to_sync(scenario)()
+
     def test_notifikasi_berhenti_ketika_password_berubah(self):
         from channels.db import database_sync_to_async
         from apps.pengguna.sessions import change_password

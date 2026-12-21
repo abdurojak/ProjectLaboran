@@ -484,7 +484,9 @@ class MobileAbsensiApiTests(TestCase):
         self.assertEqual(inventory.detail_barang.count(), 2)
         self.assertEqual(response.data['kategori'], 'audio_visual')
         self.assertEqual(response.data['lokasi'][0]['petunjuk'], 'Rak kedua, sisi kiri')
-        self.assertTrue(response.data['lokasi'][0]['foto_url'])
+        location_response = self.client.get(response.data['lokasi'][0]['foto_url'])
+        self.assertEqual(location_response.status_code, 200)
+        self.assertIn('no-store', location_response['Cache-Control'])
         self.assertEqual(FotoInventarisBarang.objects.filter(inventaris=inventory).count(), 2)
         self.assertEqual(len(response.data['foto_urls']), 3)
         media_response = self.client.get(response.data['foto_url'])
@@ -831,6 +833,45 @@ class MobileAbsensiApiTests(TestCase):
         self.assertEqual(response.data['latest_sender'], self.mahasiswa.nama_pengguna)
         self.assertLess(first.pk, latest.pk)
 
+    def test_media_lokasi_dibatasi_dan_file_teks_tidak_ditampilkan_inline(self):
+        lokasi = Lokasi.objects.create(
+            nama_lokasi='Rak', foto=SimpleUploadedFile('info.txt', b'test'),
+        )
+        url = reverse('mobile_api:media', kwargs={'path': lokasi.foto.name})
+        self.authenticate()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.authenticate_laboran()
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response['Content-Disposition'].startswith('attachment;'))
+        self.assertIn('sandbox', response['Content-Security-Policy'])
+
+    def test_perangkat_push_mengikuti_rotasi_sesi_hingga_logout(self):
+        login = self.client.post(reverse('mobile_api:login'), {
+            'identifier': self.user.email, 'password': 'Password123!',
+        }, format='json')
+        tokens = login.data['tokens']
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        registered = self.client.post(reverse('mobile_api:push_device'), {
+            'token': 'device-' + 'a' * 40, 'sound': 'soft',
+        }, format='json')
+        self.assertEqual(registered.status_code, 200)
+        device = MobilePushDevice.objects.get()
+        previous_session = device.session
+        rotated = self.client.post(reverse('mobile_api:refresh'), {
+            'refresh': tokens['refresh'],
+        }, format='json')
+        self.assertEqual(rotated.status_code, 200)
+        device.refresh_from_db()
+        previous_session.refresh_from_db()
+        self.assertIsNotNone(previous_session.revoked_at)
+        self.assertIsNone(device.session.revoked_at)
+        self.assertEqual(device.session.pengguna, self.user)
+        self.assertEqual(device.sound, 'soft')
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {rotated.data['tokens']['access']}")
+        self.assertEqual(self.client.post(reverse('mobile_api:logout')).status_code, 204)
+        self.assertFalse(MobilePushDevice.objects.exists())
+
     def test_push_device_perlu_login_dan_dihapus_saat_logout(self):
         url = reverse('mobile_api:push_device')
         token = 'fcm-' + 'x' * 64
@@ -840,6 +881,7 @@ class MobileAbsensiApiTests(TestCase):
         self.assertFalse(MobilePushDevice.objects.filter(token=token).exists())
         self.authenticate()
         self.assertEqual(self.client.post(url, {'token': 'bad'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(url, {'token': token, 'sound': []}, format='json').status_code, 400)
         response = self.client.post(url, {'token': token, 'sound': 'chime'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         device = MobilePushDevice.objects.get(token=token)
