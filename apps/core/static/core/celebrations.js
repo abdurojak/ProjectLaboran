@@ -2,6 +2,7 @@
     const root = document.documentElement;
     const greeting = document.querySelector('[data-season-greeting]');
     const lettering = document.querySelector('[data-season-lettering]');
+    const yearLabel = document.querySelector('[data-season-year]');
     const greetings = {
         natal: 'Selamat Natal',
         merdeka: 'Dirgahayu Indonesia',
@@ -25,9 +26,8 @@
         2027: {imlek: '02-06', ramadan: '02-08', syawal: '03-10', zulkaidah: '04-08'},
     };
 
-    function seasonAt(now) {
-        // Use the same day for everyone, including devices outside WIB.
-        const jakarta = new Date(now.getTime() + 7 * 3600000);
+    function seasonAt(now, jakarta) {
+        if (jakarta.getUTCMonth() === 0 && jakarta.getUTCDate() <= 7) return 'tahunbaru';
         if (jakarta.getUTCMonth() === 7) return 'merdeka';
         if (jakarta.getUTCMonth() === 11) return 'natal';
         const local = indonesia[jakarta.getUTCFullYear()];
@@ -53,11 +53,14 @@
     function refresh() {
         clearTimeout(timer);
         const now = new Date();
-        const season = seasonAt(now);
+        const jakarta = new Date(now.getTime() + 7 * 3600000);
+        const season = seasonAt(now, jakarta);
+        const year = season === 'tahunbaru' ? jakarta.getUTCFullYear() : '';
+        if (yearLabel) yearLabel.textContent = year;
+        if (greeting) greeting.textContent = year ? `Selamat Tahun Baru ${year}` : greetings[season] || '';
         if ((root.dataset.season || '') !== season) {
             if (season) root.dataset.season = season;
             else delete root.dataset.season;
-            if (greeting) greeting.textContent = greetings[season] || '';
             if (lettering) {
                 lettering.hidden = true;
                 const src = lettering.dataset[season];

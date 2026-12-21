@@ -252,11 +252,13 @@
 
             <div class="season-greeting">
                 <img data-season-lettering hidden alt=""
+                     data-tahunbaru="{% static 'core/img/salam-tahunbaru.webp' %}"
                      data-imlek="{% static 'core/img/salam-imlek.webp' %}"
                      data-ramadan="{% static 'core/img/salam-ramadan.webp' %}"
                      data-lebaran="{% static 'core/img/salam-lebaran.webp' %}"
                      data-natal="{% static 'core/img/salam-natal.webp' %}"
                      data-merdeka="{% static 'core/img/salam-merdeka.webp' %}">
+                <span data-season-year aria-hidden="true"></span>
                 <span data-season-greeting></span>
             </div>
             <div class="ml-auto flex shrink-0 items-center gap-4">

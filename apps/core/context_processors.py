@@ -135,6 +135,15 @@ SIDEBAR_LINKS = [
                 'roles': {LABORAN_ROLE, ASISTEN_LAB_ROLE},
             },
             {
+                'title': 'Absensi Mahasiswa',
+                'icon': 'calendar-check',
+                'url': 'asleb:praktikum_absensi_arsip',
+                'namespace': 'asleb',
+                'url_names': {'praktikum_absensi_arsip'},
+                'roles': {MAHASISWA_ROLE},
+                'requires_asleb_history': True,
+            },
+            {
                 'title': 'Arsip Rekap Nilai',
                 'laboran_section': 'praktikum',
                 'icon': 'archive',

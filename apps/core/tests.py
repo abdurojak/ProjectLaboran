@@ -320,7 +320,9 @@ class GlobalBackgroundTests(TestCase):
         self.assertContains(response, "labbot-merdeka.webp")
         self.assertContains(response, "salam-merdeka.webp")
         self.assertContains(response, "salam-natal.webp")
-        for season in ('ramadan', 'lebaran', 'imlek'):
+        self.assertContains(response, "labbot-tahunbaru.webp")
+        self.assertContains(response, "data-season-year")
+        for season in ('ramadan', 'lebaran', 'imlek', 'tahunbaru'):
             self.assertContains(response, f'salam-{season}.webp')
         self.assertContains(response, "core/celebrations.js")
         self.assertContains(response, "core/css/celebrations.css")

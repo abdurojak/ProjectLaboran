@@ -1,3 +1,12 @@
+html[data-season="tahunbaru"] {
+    --festive-ink: #155378;
+    --festive-bright: #ffe097;
+    --festive-panel: #edfaff;
+    --festive-night: #11304d;
+    --festive-trim: #e5b658;
+    --festive-header: linear-gradient(105deg, #071936, #10365a 50%, #071936);
+}
+
 html[data-season="merdeka"] {
     --festive-ink: #aa142a;
     --festive-bright: #fff;
@@ -90,7 +99,7 @@ html[data-season] [data-help-submit] {
     color: white !important;
 }
 
-.season-greeting, .season-greeting img[hidden] {
+.season-greeting, .season-greeting img[hidden], [data-season-year] {
     display: none;
 }
 
@@ -117,12 +126,70 @@ html[data-season] [data-help-submit] {
 
 /* Keep real text for screen readers and as a fallback while artwork loads. */
 @media (min-width: 421px) {
+    [data-season="tahunbaru"] .season-greeting img {
+        position: static;
+        width: 70%;
+    }
+
+    [data-season="tahunbaru"] [data-season-lettering]:not([hidden]) ~ [data-season-year] {
+        display: block;
+        color: #ffdd8c;
+        font: bold 1.65rem/1 Georgia, serif;
+    }
+
     [data-season-lettering]:not([hidden]) ~ [data-season-greeting] {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
+    }
+}
+
+[data-season="tahunbaru"] .season-greeting {
+    overflow: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-season="tahunbaru"] .season-greeting::before,
+    [data-season="tahunbaru"] .season-greeting::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        width: 0.23rem;
+        height: 0.23rem;
+        border-radius: 50%;
+        color: #ffdb87;
+        box-shadow: 0 -1.35rem, 0 1.35rem, 1.35rem 0, -1.35rem 0,
+            1rem 1rem, 1rem -1rem, -1rem 1rem, -1rem -1rem,
+            0.4rem -0.9rem #8ffaff, -0.4rem -0.9rem #8ffaff,
+            0.4rem 0.9rem #8ffaff, -0.4rem 0.9rem #8ffaff,
+            0.9rem 0.4rem #8ffaff, 0.9rem -0.4rem #8ffaff,
+            -0.9rem 0.4rem #8ffaff, -0.9rem -0.4rem #8ffaff;
+        animation: labhub-firework 3.6s ease-out infinite;
+    }
+
+    [data-season="tahunbaru"] .season-greeting::after {
+        left: auto;
+        right: 0;
+        animation-delay: -1.8s;
+    }
+}
+
+@keyframes labhub-firework {
+    0% { opacity: 0; transform: translateY(1rem) scale(0); }
+    10% { opacity: 1; transform: translateY(-0.25rem) scale(0.15); }
+    26% { opacity: 0.95; transform: translateY(-0.25rem) scale(0.8); }
+    52%, 100% { opacity: 0; transform: translateY(0.3rem) scale(1.15); }
+}
+
+@media (max-width: 1119px) {
+    [data-season="tahunbaru"] .season-greeting::before,
+    [data-season="tahunbaru"] .season-greeting::after {
+        scale: 0.48;
+    }
+    [data-season="tahunbaru"] [data-season-lettering]:not([hidden]) ~ [data-season-year] {
+        font-size: 1rem;
     }
 }
 

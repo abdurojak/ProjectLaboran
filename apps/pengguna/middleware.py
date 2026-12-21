@@ -17,6 +17,7 @@ class PenggunaLoginRequiredMiddleware:
     ADMIN_ALLOWED_NAMESPACES = {'core', 'dashboard', 'kalender', 'pengguna', 'ruangan'}
     MAHASISWA_ALLOWED_NAMESPACES = {'core', 'dashboard', 'peminjaman', 'jadwal', 'pengguna', 'ruangan'}
     ASLEB_HISTORY_URLS = {
+        'praktikum_absensi_arsip',
         'honor_list', 'praktikum_mahasiswa_list', 'praktikum_nilai_arsip_list',
         'praktikum_nilai_arsip_detail', 'praktikum_nilai_arsip_download',
     }

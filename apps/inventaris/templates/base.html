@@ -2371,8 +2371,8 @@
         }
     </style>
     {% if current_pengguna %}
-    <link rel="stylesheet" href="{% static 'core/css/celebrations.css' %}?v=3">
-    <script defer src="{% static 'core/celebrations.js' %}?v=3"></script>
+    <link rel="stylesheet" href="{% static 'core/css/celebrations.css' %}?v=4">
+    <script defer src="{% static 'core/celebrations.js' %}?v=4"></script>
     {% endif %}
 </head>
 <body>
@@ -3020,6 +3020,7 @@
                 const showSprite = window.matchMedia('(min-width: 641px)');
                 const festivalStrip = "{% static 'core/img/labbot-festivals.webp' %}";
                 const costumes = {
+                    tahunbaru: {src: "{% static 'core/img/labbot-tahunbaru.webp' %}"},
                     merdeka: {src: "{% static 'core/img/labbot-merdeka.webp' %}"},
                     natal: {src: festivalStrip, left: 120, width: 600},
                     ramadan: {src: festivalStrip, left: 770, width: 600},

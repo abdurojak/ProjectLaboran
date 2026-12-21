@@ -6,7 +6,7 @@ from apps.pendaftaran_asleb.models import AslabAssignment, AslabSlot, MataKuliah
 from .models import ArsipRekapNilaiPraktikum, Asleb, HasilPraktikumMahasiswa
 
 
-def asleb_grade_archives(nim):
+def completed_asleb_courses(nim):
     """Match the assistant's actual course and period, including legacy history."""
     completed = PeriodeAsleb.objects.filter(selesai__lt=timezone.localdate())
     pairs = set(AslabAssignment.objects.filter(
@@ -19,16 +19,39 @@ def asleb_grade_archives(nim):
     pairs.update(PendaftaranAsleb.objects.filter(
         nim=nim, periode__in=completed, status='digenerate', matkul__isnull=False,
     ).values_list('periode_id', 'matkul_id'))
-    for asleb in Asleb.objects.filter(nim=nim, periode_aktif__in=completed):
-        if asleb.matkul:
-            pairs.update(
-                (asleb.periode_aktif_id, matkul.pk)
-                for matkul in MataKuliahAsleb.objects.all() if str(matkul) == asleb.matkul
-            )
+    legacy = Asleb.objects.filter(nim=nim, periode_aktif__in=completed).exclude(matkul='').values_list(
+        'periode_aktif_id', 'matkul',
+    )
+    if legacy:
+        # A legacy label is not proof of assignment if multiple courses share it.
+        by_label = {}
+        for course in MataKuliahAsleb.objects.all():
+            label = str(course)
+            by_label[label] = None if label in by_label else course.pk
+        pairs.update((period, by_label[label]) for period, label in legacy if by_label.get(label))
+    return pairs
+
+
+def asleb_grade_archives(nim):
     allowed = Q(pk__in=[])
-    for period_id, matkul_id in pairs:
+    for period_id, matkul_id in completed_asleb_courses(nim):
         allowed |= Q(periode_id=period_id, matkul_id=matkul_id)
     return ArsipRekapNilaiPraktikum.objects.filter(allowed)
+
+
+def archived_attendance(period, course):
+    # Surviving foreign keys take precedence over the saved display label.
+    matches = (
+        Q(peserta__matkul=course) & (Q(modul=None) | Q(modul__matkul=course))
+        | Q(peserta=None, modul__matkul=course)
+    )
+    if not MataKuliahAsleb.objects.filter(
+        nama=course.nama, dosen=course.dosen, kelas=course.kelas,
+    ).exclude(pk=course.pk).exists():
+        matches |= Q(peserta=None, modul=None, matkul_label=str(course))
+    return HasilPraktikumMahasiswa.objects.filter(
+        matches, tanggal_praktikum__range=(period.mulai, period.selesai),
+    )
 
 
 def exclude_archived_grades(queryset, matkul_ids):

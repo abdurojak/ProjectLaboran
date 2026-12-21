@@ -76,7 +76,7 @@ from .models import (
     TugasLaporanPraktikum,
 )
 from .notifications import send_honor_paid_email
-from .grade_archive import asleb_grade_archives, exclude_archived_grades
+from .grade_archive import archived_attendance, asleb_grade_archives, completed_asleb_courses, exclude_archived_grades
 from .services import (
     can_access_asleb_history,
     get_active_asleb_matkul_ids,
@@ -1844,6 +1844,54 @@ class GradeArchiveListView(GradeArchiveAccessMixin, TemplateView):
             'selected_periode': selected_periode,
             'periode_options': periode_options,
             'can_view_active_grades': pengguna.role in {LABORAN_ROLE, ASISTEN_LAB_ROLE},
+        })
+        return context
+
+
+class AttendanceArchiveView(TemplateView):
+    template_name = 'asleb/attendance_archive.html'
+    http_method_names = ['get', 'head', 'options']
+
+    def get_context_data(self, **kwargs):
+        from apps.pendaftaran_asleb.models import MataKuliahAsleb
+
+        context = super().get_context_data(**kwargs)
+        pengguna = getattr(self.request, 'current_pengguna', None)
+        if not can_access_asleb_history(pengguna):
+            raise PermissionDenied
+        pairs = completed_asleb_courses(pengguna.nim_nik)
+        periods = PeriodeAsleb.objects.filter(pk__in={p for p, _ in pairs}).order_by('-mulai')
+        courses = list(MataKuliahAsleb.objects.filter(pk__in={c for _, c in pairs}))
+        classes = {
+            f'{period.pk}:{course.pk}': (period, course)
+            for period in periods for course in courses if (period.pk, course.pk) in pairs
+        }
+        params = self.request.GET
+        selected = params.get('kelas') or next(iter(classes), None)
+        if selected is None:
+            return context
+        if selected not in classes:
+            raise Http404
+        period, course = classes[selected]
+        rows = archived_attendance(period, course)
+        modules = list(
+            rows.exclude(modul_nomor=None).order_by('modul_nomor').values_list('modul_nomor', flat=True).distinct()
+        )
+        module = params.get('modul', '')
+        if module in {str(number) for number in modules}:
+            rows = rows.filter(modul_nomor=int(module))
+        else:
+            module = ''
+        query = params.get('q', '').strip()[:100]
+        if query:
+            rows = rows.filter(Q(peserta_nama__icontains=query) | Q(peserta_nim__icontains=query))
+        totals = dict(rows.order_by().values_list('status_absensi').annotate(total=Count('pk')))
+        page = Paginator(rows.order_by('-tanggal_praktikum', 'modul_nomor', 'peserta_nama', 'pk'), 40)
+        context.update({
+            'classes': classes, 'selected': selected, 'period': period, 'course': course,
+            'modules': modules, 'selected_module': module, 'search_query': query,
+            'summary': [(label, totals.get(key, 0)) for key, label in HasilPraktikumMahasiswa.STATUS_CHOICES],
+            'attendance_page': page.get_page(params.get('page')),
         })
         return context
 

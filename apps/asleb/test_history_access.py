@@ -9,7 +9,10 @@ from django.utils import timezone
 from apps.pendaftaran_asleb.models import AslabAssignment, AslabSlot, MataKuliahAsleb, PeriodeAsleb
 from apps.pengguna.models import Pengguna
 
-from .models import ArsipRekapNilaiPraktikum, Asleb, BatchHonor, HonorAsleb, ItemBatchHonor
+from .models import (
+    ArsipRekapNilaiPraktikum, Asleb, BatchHonor, HasilPraktikumMahasiswa, HonorAsleb, ItemBatchHonor,
+    PesertaPraktikum,
+)
 
 
 class AslebHistoryAccessTests(TestCase):
@@ -101,9 +104,47 @@ class AslebHistoryAccessTests(TestCase):
         self.assertRedirects(self.client.get(reverse('asleb:praktikum_mahasiswa_list')),
                              reverse('asleb:praktikum_nilai_arsip_list'))
 
+    def test_attendance_history_includes_inactive_and_ungraded_students_without_edit_access(self):
+        self.login(self.alumni)
+        self.archive.delete()
+        url = reverse('asleb:praktikum_absensi_arsip')
+        self.assertContains(self.client.get(reverse('dashboard:home')), url)
+        participant = PesertaPraktikum.objects.create(matkul=self.course, nim='080122', nama='Peserta Lama', aktif=False)
+        result = HasilPraktikumMahasiswa.objects.create(
+            peserta=participant, tanggal_praktikum=self.period.mulai, modul_nomor=1, status_absensi='izin',
+        )
+        HasilPraktikumMahasiswa.objects.create(
+            peserta_nama='Peserta Arsip', peserta_nim='080123', matkul_label=str(self.course),
+            tanggal_praktikum=self.period.selesai, modul_nomor=2, status_absensi='hadir',
+        )
+        response = self.client.get(url)
+        self.assertContains(response, 'Arsip hanya-baca')
+        self.assertContains(response, 'Peserta Lama')
+        self.assertContains(response, 'Peserta Arsip')
+        self.assertEqual(dict(response.context['summary']), {'Izin': 1, 'Hadir': 1, 'Sakit': 0, 'Alpa': 0})
+        filtered = self.client.get(url, {'q': '080122', 'modul': '1'})
+        self.assertContains(filtered, 'Peserta Lama')
+        self.assertNotContains(filtered, 'Peserta Arsip')
+        self.assertEqual(self.client.post(url, {'status_absensi': 'alpa'}).status_code, 405)
+        result.refresh_from_db()
+        self.assertEqual(result.status_absensi, 'izin')
+
+    def test_attendance_history_rejects_unassigned_classes_and_periods(self):
+        self.login(self.alumni)
+        url = reverse('asleb:praktikum_absensi_arsip')
+        for period, course in [(self.other_period, self.course), (self.period, self.other_course)]:
+            HasilPraktikumMahasiswa.objects.create(
+                peserta_nama='Tidak boleh terlihat', matkul_label=str(course), tanggal_praktikum=period.mulai,
+            )
+            self.assertEqual(self.client.get(url, {'kelas': f'{period.pk}:{course.pk}'}).status_code, 404)
+        response = self.client.get(url)
+        self.assertNotContains(response, 'Tidak boleh terlihat')
+        self.assertContains(response, 'Tidak ada catatan absensi')
+
     def test_ordinary_student_cannot_access_asleb_history(self):
         self.login(self.student)
         for route, args in (('honor_list', []), ('praktikum_nilai_arsip_list', []),
+                            ('praktikum_absensi_arsip', []),
                             ('praktikum_nilai_arsip_download', [self.archive.pk])):
             self.assertRedirects(self.client.get(reverse(f'asleb:{route}', args=args)), reverse('dashboard:home'),
                                  fetch_redirect_response=False)

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}Arsip Absensi Mahasiswa{% endblock %}
+
+{% block content %}
+<div class="min-w-0 space-y-5">
+    <div>
+        <p class="text-xs font-bold uppercase text-brand-700">Riwayat Asisten Laboratorium</p>
+        <h1 class="mt-1 text-2xl font-black text-slate-900">Absensi Mahasiswa</h1>
+        <p class="mt-1 flex items-center gap-2 text-sm text-slate-500"><i data-lucide="lock" class="h-4 w-4"></i>Arsip hanya-baca</p>
+    </div>
+    {% if classes %}
+    <form method="get" class="grid min-w-0 gap-3 md:grid-cols-2">
+        <div class="min-w-0">
+            <label for="attendance-class">Mata kuliah, kelas, dan periode</label>
+            <select name="kelas" id="attendance-class" class="w-full min-w-0">
+                {% for key, pair in classes.items %}
+                <option value="{{ key }}" {% if key == selected %}selected{% endif %}>{{ pair.1.nama }} · {{ pair.1.kelas }} · {{ pair.0.nama }} · {{ pair.1.dosen }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="flex min-w-0 flex-wrap items-end gap-3">
+            <div class="min-w-0" style="flex: 2 1 12rem">
+                <label for="attendance-search">Nama atau NIM</label>
+                <input type="search" id="attendance-search" name="q" value="{{ search_query }}" maxlength="100" class="w-full min-w-0">
+            </div>
+            <div style="flex: 1 1 6rem">
+                <label for="attendance-module">Modul</label>
+                <select name="modul" id="attendance-module">
+                    <option value="">Semua</option>
+                    {% for number in modules %}
+                    <option value="{{ number }}" {% if selected_module == number|stringformat:"s" %}selected{% endif %}>{{ number }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary gap-2"><i data-lucide="search" class="h-4 w-4"></i>Cari</button>
+        </div>
+    </form>
+    <section class="min-w-0 space-y-3">
+        <div>
+            <h2 class="text-lg font-bold text-slate-900">{{ course.nama }} · {{ course.kelas }}</h2>
+            <p class="text-sm text-slate-500">{{ period.nama }} · {{ course.dosen }}</p>
+        </div>
+        <dl class="flex gap-2 border-y border-slate-200 py-3">
+            {% for label, total in summary %}
+            <div class="flex-1">
+                <dt class="text-sm font-semibold text-slate-500">{{ label }}</dt>
+                <dd class="text-xl font-black text-slate-900">{{ total }}</dd>
+            </div>
+            {% endfor %}
+        </dl>
+        <ul class="divide-y divide-slate-200">
+            {% for row in attendance_page %}
+            <li class="py-3">
+                <div class="grid min-w-0 gap-1 break-words md:grid-cols-2">
+                    <div>
+                        <p class="font-bold text-slate-900">{{ row.peserta_nama|default:"Nama tidak tersedia" }}</p>
+                        <p class="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+                            {{ row.peserta_nim }}
+                            <span class="font-bold {% if row.status_absensi == 'hadir' %}text-brand-700{% elif row.status_absensi == 'alpa' %}text-rose-600{% else %}text-slate-700{% endif %}">{{ row.get_status_absensi_display }}</span>
+                        </p>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-900">Modul {{ row.modul_nomor|default_if_none:"-" }}{% if row.modul_judul %} · {{ row.modul_judul }}{% endif %}</p>
+                        <p class="text-sm text-slate-500">{{ row.tanggal_praktikum|date:"d M Y" }}</p>
+                    </div>
+                </div>
+            </li>
+            {% empty %}
+            <li class="py-5 text-sm text-slate-500">Tidak ada catatan absensi yang sesuai.</li>
+            {% endfor %}
+        </ul>
+        {% if attendance_page.has_other_pages %}
+        <nav class="flex items-center justify-between gap-2" aria-label="Halaman absensi">
+            {% if attendance_page.has_previous %}<a class="btn-secondary" aria-label="Sebelumnya" href="{% querystring page=attendance_page.previous_page_number %}"><i data-lucide="chevron-left" class="h-4 w-4"></i></a>{% else %}<span></span>{% endif %}
+            <span class="text-sm text-slate-500">{{ attendance_page.number }} / {{ attendance_page.paginator.num_pages }}</span>
+            {% if attendance_page.has_next %}<a class="btn-secondary" aria-label="Berikutnya" href="{% querystring page=attendance_page.next_page_number %}"><i data-lucide="chevron-right" class="h-4 w-4"></i></a>{% else %}<span></span>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+    {% else %}
+    <p class="text-sm text-slate-500">Belum ada kelas dari periode yang sudah berakhir.</p>
+    {% endif %}
+</div>
+{% endblock %}
