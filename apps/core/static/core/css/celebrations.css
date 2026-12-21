@@ -1,9 +1,20 @@
+html[data-season="merdeka"] {
+    --festive-ink: #aa142a;
+    --festive-bright: #fff;
+    --festive-panel: #fff3f3;
+    --festive-night: #88162a;
+    --festive-trim: #e42840;
+    --festive-edge: 3px solid #fff;
+    --festive-header: linear-gradient(110deg, #7b1022, #ae172c 45%, #831126);
+}
+
 html[data-season="natal"] {
-    --festive-ink: #a82138;
-    --festive-bright: #ffabb5;
-    --festive-panel: #fff5ef;
-    --festive-night: #301e2b;
-    --festive-trim: #198062;
+    --festive-ink: #135741;
+    --festive-bright: #ffe4aa;
+    --festive-panel: #edf8f3;
+    --festive-night: #103833;
+    --festive-trim: #caa561;
+    --festive-header: linear-gradient(110deg, #0c2b2b, #124137 50%, #0b292b);
 }
 
 html[data-season="imlek"] {
@@ -37,19 +48,30 @@ html[data-season][data-theme="dark"] {
 
 html[data-season] {
     --topbar-panel-bg: var(--festive-panel);
-    --topbar-title: var(--festive-ink);
     --dashboard-window-tab-bg: var(--festive-panel);
     --dashboard-window-tab-text: var(--festive-ink);
     --sidebar-active-icon-text: var(--festive-ink);
     --sidebar-active-icon-bg: var(--festive-panel);
 }
 
-html[data-season][data-bg="default"] {
-    --dashboard-shell-bg: linear-gradient(135deg, var(--festive-panel), var(--field-bg) 75%);
-    --page-bg: transparent;
+html:is([data-season="natal"], [data-season="merdeka"]) .labhub-topbar {
+    --topbar-title: white;
+    --topbar-subtitle: #e4f2f0;
+    --topbar-brand-bg: transparent;
+    --topbar-brand-border: transparent;
+    --topbar-panel-shadow: none;
+    --topbar-logo-bg: rgb(255 255 255 / 10%);
+    --topbar-logo-border: rgb(255 255 255 / 18%);
+    --topbar-action-bg: rgb(255 255 255 / 10%);
+    --topbar-action-border: rgb(255 255 255 / 20%);
+    --topbar-action-text: white;
 }
 
-html[data-season][data-theme] .labhub-topbar [data-labhub-topbar-inner]::before,
+html[data-season][data-theme] .labhub-topbar [data-labhub-topbar-inner]::before {
+    background: var(--festive-header, var(--festive-panel)) !important;
+    border-bottom: var(--festive-edge, 1px solid var(--festive-trim));
+}
+
 html[data-season] [data-help-header] {
     background: var(--festive-panel) !important;
     border-bottom: 2px solid var(--festive-trim) !important;
@@ -65,37 +87,105 @@ html[data-season] [data-help-submit] {
     color: white !important;
 }
 
-.season-greeting, .season-greeting svg {
+.season-greeting, .season-greeting svg, .season-greeting img[hidden] {
     display: none;
 }
 
-@media (min-width: 400px) {
-    [data-season] .season-greeting {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-left: auto;
-        gap: 0.6rem;
-        color: var(--festive-ink);
-        font-size: 0.92rem;
-        line-height: 1.3;
-        text-align: center;
-        font-weight: 800;
-    }
+[data-season] .season-greeting {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    color: var(--festive-ink);
+    font: 600 1.25rem/1.25 Georgia, serif;
+    text-align: center;
+    pointer-events: none;
+}
 
-    [data-season="natal"] .season-natal,
-    [data-season="imlek"] .season-imlek,
-    [data-season="ramadan"] .season-ramadan,
-    [data-season="lebaran"] .season-lebaran {
-        display: block;
-        flex-shrink: 0;
-        color: var(--festive-trim);
+:is([data-season="natal"], [data-season="merdeka"]) .season-greeting {
+    height: 3.5rem;
+    color: var(--festive-bright);
+    overflow: hidden;
+}
+
+[data-season-lettering] {
+    position: absolute;
+    width: 100%;
+    max-width: 23rem;
+    height: auto;
+    filter: drop-shadow(0 1px 1px rgb(0 0 0 / 25%));
+}
+
+/* Keep real text for screen readers and as a fallback while artwork loads. */
+@media (min-width: 421px) {
+    [data-season-lettering]:not([hidden]) ~ [data-season-greeting] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
     }
 }
 
-@media (max-width: 1023px) {
-    .season-greeting span {
+[data-season="imlek"] .season-imlek,
+[data-season="ramadan"] .season-ramadan,
+[data-season="lebaran"] .season-lebaran {
+    display: block;
+    flex-shrink: 0;
+    color: var(--festive-trim);
+}
+
+@media (min-width: 768px) {
+    [data-season] .labhub-topbar-main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) min(38%, 23rem) minmax(0, 1fr);
+    }
+
+    [data-season] .labhub-topbar-brand {
+        justify-self: start;
+        max-width: 100%;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1119px) {
+    [data-season] .labhub-topbar-subtitle {
         display: none;
+    }
+}
+
+@media (max-width: 767px) {
+    [data-season] .season-greeting {
+        flex: 1;
+        font-size: 1rem;
+        height: 3rem;
+    }
+
+    [data-season] .season-greeting span {
+        font-size: 0.9rem;
+    }
+
+    [data-season] .season-greeting img {
+        max-width: 17rem;
+    }
+}
+
+@media (max-width: 520px) {
+    :is([data-season="natal"], [data-season="merdeka"]) .labhub-topbar-logo + div,
+    :is([data-season="imlek"], [data-season="ramadan"], [data-season="lebaran"]) .season-greeting {
+        display: none;
+    }
+}
+
+@media (max-width: 420px) {
+    [data-season] .season-greeting img {
+        display: none;
+    }
+
+    [data-season] .season-greeting span {
+        text-wrap: balance;
+        font-size: 1rem;
+        font-style: italic;
     }
 }
 

@@ -1,8 +1,10 @@
 (() => {
     const root = document.documentElement;
     const greeting = document.querySelector('[data-season-greeting]');
+    const lettering = document.querySelector('[data-season-lettering]');
     const greetings = {
         natal: 'Selamat Natal',
+        merdeka: 'Dirgahayu Indonesia',
         imlek: 'Selamat Tahun Baru Imlek',
         ramadan: 'Selamat menunaikan ibadah puasa',
         lebaran: 'Selamat Idulfitri',
@@ -26,6 +28,7 @@
     function seasonAt(now) {
         // Use the same day for everyone, including devices outside WIB.
         const jakarta = new Date(now.getTime() + 7 * 3600000);
+        if (jakarta.getUTCMonth() === 7) return 'merdeka';
         if (jakarta.getUTCMonth() === 11) return 'natal';
         const local = indonesia[jakarta.getUTCFullYear()];
         if (local) {
@@ -55,6 +58,12 @@
             if (season) root.dataset.season = season;
             else delete root.dataset.season;
             if (greeting) greeting.textContent = greetings[season] || '';
+            if (lettering) {
+                lettering.hidden = true;
+                const src = lettering.dataset[season];
+                if (src) lettering.src = src;
+                else lettering.removeAttribute('src');
+            }
             document.dispatchEvent(new Event('labhub:season'));
         }
         const nextMidnight = new Date(now);
@@ -62,6 +71,11 @@
         if (nextMidnight <= now) nextMidnight.setUTCDate(nextMidnight.getUTCDate() + 1);
         timer = setTimeout(refresh, nextMidnight - now);
     }
+    lettering?.addEventListener('load', () => {
+        if (lettering.getAttribute('src') === lettering.dataset[root.dataset.season]) {
+            lettering.hidden = false;
+        }
+    });
     refresh();
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refresh();

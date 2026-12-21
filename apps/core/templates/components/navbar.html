@@ -239,7 +239,7 @@
             </button>
         </div>
 
-        <div class="flex min-w-0 flex-1 items-center justify-between gap-4">
+        <div class="labhub-topbar-main flex min-w-0 flex-1 items-center justify-between gap-4">
             <a href="{% url 'dashboard:home' %}" class="labhub-topbar-brand flex min-w-0 items-center gap-3 rounded-[24px] border px-4 py-3 shadow-xl shadow-slate-950/10 backdrop-blur-xl transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-cyan-200/60" aria-label="Kembali ke dashboard">
                 <div class="labhub-topbar-logo flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-lg shadow-slate-950/20 ring-1 ring-white/10">
                     <img src="{% static 'core/img/labhub-logo.png' %}" alt="LabHub" class="h-8 w-8 object-contain">
@@ -251,7 +251,9 @@
             </a>
 
             <div class="season-greeting">
-                <i data-lucide="snowflake" class="season-natal" aria-hidden="true"></i>
+                <img data-season-lettering hidden alt=""
+                     data-natal="{% static 'core/img/salam-natal.webp' %}"
+                     data-merdeka="{% static 'core/img/salam-merdeka.webp' %}">
                 <i data-lucide="lamp-ceiling" class="season-imlek" aria-hidden="true"></i>
                 <i data-lucide="moon-star" class="season-ramadan" aria-hidden="true"></i>
                 <i data-lucide="sparkles" class="season-lebaran" aria-hidden="true"></i>
