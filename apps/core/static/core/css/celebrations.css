@@ -1,0 +1,124 @@
+html[data-season="natal"] {
+    --festive-ink: #a82138;
+    --festive-bright: #ffabb5;
+    --festive-panel: #fff5ef;
+    --festive-night: #301e2b;
+    --festive-trim: #198062;
+}
+
+html[data-season="imlek"] {
+    --festive-ink: #ae151c;
+    --festive-bright: #ffdf83;
+    --festive-panel: #fff2dc;
+    --festive-night: #520e1a;
+    --festive-trim: #cf8612;
+}
+
+html[data-season="ramadan"] {
+    --festive-ink: #186259;
+    --festive-bright: #ffe19c;
+    --festive-panel: #fff9e8;
+    --festive-night: #102c34;
+    --festive-trim: #d4a039;
+}
+
+html[data-season="lebaran"] {
+    --festive-ink: #006948;
+    --festive-bright: #8df1ca;
+    --festive-panel: #ebfff5;
+    --festive-night: #09362e;
+    --festive-trim: #c98c28;
+}
+
+html[data-season][data-theme="dark"] {
+    --festive-panel: var(--festive-night);
+    --festive-ink: var(--festive-bright);
+}
+
+html[data-season] {
+    --topbar-panel-bg: var(--festive-panel);
+    --topbar-title: var(--festive-ink);
+    --dashboard-window-tab-bg: var(--festive-panel);
+    --dashboard-window-tab-text: var(--festive-ink);
+    --sidebar-active-icon-text: var(--festive-ink);
+    --sidebar-active-icon-bg: var(--festive-panel);
+}
+
+html[data-season][data-bg="default"] {
+    --dashboard-shell-bg: linear-gradient(135deg, var(--festive-panel), var(--field-bg) 75%);
+    --page-bg: transparent;
+}
+
+html[data-season][data-theme] .labhub-topbar [data-labhub-topbar-inner]::before,
+html[data-season] [data-help-header] {
+    background: var(--festive-panel) !important;
+    border-bottom: 2px solid var(--festive-trim) !important;
+}
+
+html[data-season] [data-help-header] p:first-child,
+html[data-season] .labbot-pet__bubble-title {
+    color: var(--festive-ink) !important;
+}
+
+html[data-season] [data-help-submit] {
+    background: var(--festive-night) !important;
+    color: white !important;
+}
+
+.season-greeting, .season-greeting svg {
+    display: none;
+}
+
+@media (min-width: 400px) {
+    [data-season] .season-greeting {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-left: auto;
+        gap: 0.6rem;
+        color: var(--festive-ink);
+        font-size: 0.92rem;
+        line-height: 1.3;
+        text-align: center;
+        font-weight: 800;
+    }
+
+    [data-season="natal"] .season-natal,
+    [data-season="imlek"] .season-imlek,
+    [data-season="ramadan"] .season-ramadan,
+    [data-season="lebaran"] .season-lebaran {
+        display: block;
+        flex-shrink: 0;
+        color: var(--festive-trim);
+    }
+}
+
+@media (max-width: 1023px) {
+    .season-greeting span {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    [data-help-floating] button[data-labbot-pet].has-costume .labbot-pet__sprite {
+        display: block;
+        width: 3.7rem;
+        height: 4rem;
+        margin-bottom: 1rem;
+    }
+
+    html[data-season][data-theme] [data-help-floating] button[data-labbot-pet].has-costume {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    [data-help-floating] button.has-costume [data-help-mobile-icon] {
+        position: absolute;
+        right: -0.2rem;
+        bottom: 0;
+        border-radius: 50%;
+        padding: 0.15rem;
+        background: var(--festive-night);
+    }
+}

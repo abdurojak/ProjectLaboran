@@ -2370,6 +2370,10 @@
             }
         }
     </style>
+    {% if current_pengguna %}
+    <link rel="stylesheet" href="{% static 'core/css/celebrations.css' %}">
+    <script defer src="{% static 'core/celebrations.js' %}"></script>
+    {% endif %}
 </head>
 <body>
     <div class="app-page-background" aria-hidden="true"></div>
@@ -2448,7 +2452,7 @@
 
     <div id="labhub-help-dialog" class="fixed inset-0 z-[70] hidden items-end justify-center bg-slate-950/45 p-4 sm:items-center" data-help-dialog data-help-user-name="{{ current_pengguna.nama_pengguna|default:'Pengguna' }}">
         <div class="surface-card flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden">
-            <div class="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
+            <div class="flex items-start justify-between gap-4 border-b border-slate-200 p-5" data-help-header>
                 <div>
                     <p class="text-xs font-black uppercase tracking-[0.2em] text-brand-700">Bantuan</p>
                     <h3 class="mt-1 text-xl font-black text-slate-900">Chat Bantuan</h3>
@@ -3013,13 +3017,21 @@
                 spriteSheet.decoding = 'async';
                 spriteSheet.fetchPriority = 'low';
                 const showSprite = window.matchMedia('(min-width: 641px)');
+                const festivalStrip = "{% static 'core/img/labbot-festivals.webp' %}";
+                const costumes = {
+                    natal: {src: festivalStrip, left: 120, width: 600},
+                    ramadan: {src: festivalStrip, left: 770, width: 600},
+                    lebaran: {src: festivalStrip, left: 1470, width: 600},
+                    imlek: {src: "{% static 'core/img/labbot-imlek.webp' %}"},
+                };
+                let costume;
                 function loadSprite() {
-                    if (showSprite.matches && !spriteSheet.src) {
-                        spriteSheet.src = "{% static 'core/img/labbot-spritesheet.png' %}";
-                    }
+                    if (!spriteContext) return;
+                    costume = costumes[document.documentElement.dataset.season];
+                    labbotPet.classList.remove('has-costume');
+                    if (!costume && !showSprite.matches) return;
+                    spriteSheet.src = costume?.src || "{% static 'core/img/labbot-spritesheet.png' %}";
                 }
-                showSprite.addEventListener('change', loadSprite);
-                loadSprite();
                 const frame = {
                     column: 0,
                     row: 0,
@@ -3046,6 +3058,17 @@
                     frame.column = Math.max(0, Math.min(7, Number(column) || 0));
                     if (!spriteContext || !spriteSheet.complete || !spriteSheet.naturalWidth) return;
                     spriteContext.clearRect(0, 0, 192, 208);
+                    if (costume) {
+                        // Pivot at the boots for gestures.
+                        const motion = reducedMotion ? 0 : Math.sin(frame.column * Math.PI / 6);
+                        spriteContext.save();
+                        spriteContext.translate(96, 204 - (row === 4 ? motion * 17 : 0));
+                        spriteContext.rotate(motion * (row === 3 ? -0.14 : row === 5 ? 0.10 : 0.035));
+                        spriteContext.drawImage(spriteSheet, costume.left || 0, 0,
+                            costume.width || spriteSheet.naturalWidth, spriteSheet.naturalHeight, -80, -192, 160, 192);
+                        spriteContext.restore();
+                        return;
+                    }
                     spriteContext.drawImage(
                         spriteSheet,
                         frame.column * 192,
@@ -3149,8 +3172,17 @@
                 }
 
                 spriteSheet.addEventListener('load', function () {
+                    labbotPet.classList.toggle('has-costume', Boolean(costume));
                     setPetFrame(frame.row, frame.column);
-                }, {once: true});
+                });
+                spriteSheet.addEventListener('error', function () {
+                    if (!costume) return;
+                    costume = null;
+                    if (showSprite.matches) spriteSheet.src = "{% static 'core/img/labbot-spritesheet.png' %}";
+                });
+                showSprite.addEventListener('change', loadSprite);
+                document.addEventListener('labhub:season', loadSprite);
+                loadSprite();
                 setPetFrame(0, 6);
                 if (!reducedMotion) {
                     scheduleIdle();
@@ -3252,7 +3284,7 @@
                     helpError.classList.toggle('hidden', !message);
                 }
 
-                function appendHelpMessage(sender, content, time) {
+                function appendHelpMessage(sender, content, time, announce = true) {
                     if (!helpMessages || !content) return;
                     const isUser = sender === 'pengguna';
                     const wrapper = document.createElement('div');
@@ -3282,7 +3314,7 @@
 
                     helpMessages.appendChild(wrapper);
                     helpMessages.scrollTop = helpMessages.scrollHeight;
-                    if (!isUser) {
+                    if (!isUser && announce) {
                         document.dispatchEvent(new CustomEvent('labhub:pet:say', {
                             detail: {
                                 title: 'Bot Bantuan',
@@ -3298,11 +3330,13 @@
                     if (!helpMessages) return;
                     const rawName = (helpDialog.dataset.helpUserName || 'Pengguna').trim();
                     const firstName = rawName.split(/\s+/).filter(Boolean)[0] || rawName || 'Pengguna';
+                    const greeting = document.querySelector('[data-season-greeting]')?.textContent || 'Halo';
                     helpMessages.innerHTML = '';
                     appendHelpMessage(
                         'bot',
-                        `Halo, ${firstName}. Saya Bot Bantuan LabHub. Ada yang bisa saya bantu?`,
-                        ''
+                        `${greeting}, ${firstName}. Saya Bot Bantuan LabHub. Ada yang bisa saya bantu?`,
+                        '',
+                        false
                     );
                     setHelpError('');
                     setHelpLoading(false);
