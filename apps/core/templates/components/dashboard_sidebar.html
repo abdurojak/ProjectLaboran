@@ -22,12 +22,37 @@
                         <i data-sidebar-label data-lucide="chevron-down" class="hidden h-4 w-4 shrink-0 transition group-open:rotate-180"></i>
                     </summary>
                     <div data-sidebar-submenu class="ml-5 mt-2 grid gap-1 border-l-2 border-slate-100 pl-3">
+                        {% if link.rows %}
+                        <div data-aslab-menu>
+                            {% for row in link.rows %}
+                            {% if row.links %}
+                            <details name="aslab-sidebar" {% if row.active %}open{% endif %}>
+                                <summary data-active="{{ row.active|yesno:'true,false,false' }}">
+                                    <i data-lucide="{{ row.icon }}"></i>
+                                    {{ row.title }}
+                                    <i data-lucide="chevron-down"></i>
+                                </summary>
+                                {% for child in row.links %}
+                                <a data-sidebar-child data-active="{{ child.active|yesno:'true,false' }}" href="{% url child.url %}" {% if child.active %}aria-current="page"{% endif %}>
+                                    <i data-lucide="{{ child.icon }}"></i>{{ child.title }}
+                                </a>
+                                {% endfor %}
+                            </details>
+                            {% else %}
+                            <a data-sidebar-child data-active="{{ row.active|yesno:'true,false' }}" href="{% url row.url %}" {% if row.active %}aria-current="page"{% endif %}>
+                                <i data-lucide="{{ row.icon }}"></i>{{ row.title }}
+                            </a>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+                        {% else %}
                         {% for child in link.children %}
                         <a data-sidebar-child data-active="{% if child.active %}true{% else %}false{% endif %}" href="{% url child.url %}" class="{% if child.active %}bg-brand-50 font-bold text-brand-800{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %} flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm transition" title="{{ child.title }}">
                             <i data-lucide="{{ child.icon }}" class="h-4 w-4 shrink-0"></i>
                             <span data-sidebar-label class="hidden min-w-0 leading-5">{{ child.title }}</span>
                         </a>
                         {% endfor %}
+                        {% endif %}
                     </div>
                 </details>
                 {% elif link.url %}
@@ -140,6 +165,7 @@
             compactSubmenu.classList.add('pointer-events-none', 'opacity-0', 'scale-95', '-translate-x-1');
             compactSubmenu.classList.remove('pointer-events-auto', 'opacity-100', 'scale-100', 'translate-x-0');
             compactSubmenu.setAttribute('aria-hidden', 'true');
+            compactSubmenu.inert = true;
         }
 
         function getCompactSubmenu() {
@@ -178,31 +204,43 @@
 
             const menu = getCompactSubmenu();
             const title = summary.getAttribute('title') || 'Submenu';
-            menu.innerHTML = '<div class="px-3 pb-2 pt-1 text-[0.67rem] font-black uppercase tracking-[0.22em]" data-compact-submenu-title></div>' +
-                children.map(function (child) {
-                    const icon = child.querySelector('i') ? child.querySelector('i').getAttribute('data-lucide') : 'circle';
-                    const active = child.dataset.active === 'true';
-                    return '<a href="' + child.href + '" data-active="' + (active ? 'true' : 'false') + '" class="flex min-h-11 min-w-0 items-center gap-3 rounded-2xl px-3 py-2 text-sm font-bold transition">' +
-                        '<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"><i data-lucide="' + icon + '" class="h-4 w-4"></i></span>' +
-                        '<span class="min-w-0 flex-1 truncate">' + child.textContent.trim() + '</span>' +
-                    '</a>';
-                }).join('');
+            menu.innerHTML = '<div class="px-3 pb-2 pt-1 text-[0.67rem] font-black uppercase tracking-[0.22em]" data-compact-submenu-title></div>';
             menu.querySelector('[data-compact-submenu-title]').textContent = title;
+            const aslabMenu = submenu.querySelector('[data-aslab-menu]');
+            if (aslabMenu) {
+                const panel = aslabMenu.cloneNode(true);
+                panel.querySelectorAll('details').forEach(function (section) {
+                    section.name = 'aslab-popup';
+                    section.addEventListener('toggle', positionMenu);
+                });
+                menu.appendChild(panel);
+            } else {
+                children.forEach(function (child) {
+                    const link = child.cloneNode(false);
+                    link.className = 'flex min-h-11 min-w-0 items-center gap-3 rounded-2xl px-3 py-2 text-sm font-bold transition';
+                    const icon = document.createElement('span');
+                    icon.className = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl';
+                    icon.appendChild(child.querySelector('[data-lucide]').cloneNode(true));
+                    const label = document.createElement('span');
+                    label.className = 'min-w-0 flex-1 truncate';
+                    label.textContent = child.textContent.trim();
+                    link.append(icon, label);
+                    menu.appendChild(link);
+                });
+            }
 
             menu.style.visibility = 'hidden';
             menu.setAttribute('aria-hidden', 'false');
+            menu.inert = false;
             menu.classList.remove('pointer-events-none');
 
-            const sidebarRect = sidebar.getBoundingClientRect();
-            const summaryRect = summary.getBoundingClientRect();
-            const menuRect = menu.getBoundingClientRect();
-            const left = Math.min(sidebarRect.right + 10, window.innerWidth - menuRect.width - 12);
-            const top = Math.min(
-                Math.max(summaryRect.top - 8, 12),
-                Math.max(window.innerHeight - menuRect.height - 12, 12)
-            );
-            menu.style.left = left + 'px';
-            menu.style.top = top + 'px';
+            function positionMenu() {
+                const left = Math.min(sidebar.getBoundingClientRect().right + 10, window.innerWidth - menu.offsetWidth - 12);
+                const top = Math.min(summary.getBoundingClientRect().top - 8, window.innerHeight - menu.offsetHeight - 12);
+                menu.style.left = left + 'px';
+                menu.style.top = Math.max(12, top) + 'px';
+            }
+            positionMenu();
             menu.style.visibility = 'visible';
             menu.classList.add('pointer-events-auto', 'opacity-100', 'scale-100', 'translate-x-0');
             menu.classList.remove('pointer-events-none', 'opacity-0', 'scale-95', '-translate-x-1');
@@ -339,7 +377,8 @@
         });
 
         window.addEventListener('resize', closeCompactSubmenu);
-        window.addEventListener('scroll', closeCompactSubmenu, true);
+        // Scrolling the sidebar or the popup itself must not dismiss it.
+        window.addEventListener('scroll', closeCompactSubmenu);
 
         function handleToggleClick(event) {
             if (event) {

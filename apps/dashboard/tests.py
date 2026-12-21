@@ -208,6 +208,20 @@ class DashboardViewTests(TestCase):
         self.assertNotIn('children', settings_link)
         self.assertNotContains(response, 'Master Akademik')
 
+    def test_sidebar_laboran_meringkas_delapan_tautan_aslab(self):
+        response = self.client.get(reverse('dashboard:home'))
+        group = next(item for item in response.context['sidebar_links']
+                     if item['namespace'] == 'asisten_laboratorium')
+        self.assertEqual([row['title'] for row in group['rows']], [
+            'Absensi Aslab', 'Praktikum Mahasiswa', 'Kelola Aslab', 'Rekap Honorarium',
+        ])
+        links = [link for row in group['rows'] for link in row.get('links', [row])]
+        self.assertEqual(links, group['children'])
+        self.assertEqual(len(links), 8)
+        for link in links:
+            self.assertContains(response, f'href="{reverse(link["url"])}"')
+        self.assertContains(response, '<details name="aslab-sidebar"', count=2)
+
     def test_sidebar_mengaitkan_halaman_turunan_ke_menu_induk(self):
         paket_response = self.client.get(reverse('inventaris:paket_list'))
         barang_group = next(
@@ -226,6 +240,8 @@ class DashboardViewTests(TestCase):
         replacement_link = next(child for child in aslab_group['children'] if child['title'] == 'Pergantian Aslab')
         self.assertTrue(aslab_group['active'])
         self.assertTrue(replacement_link['active'])
+        self.assertEqual([row['title'] for row in aslab_group['rows'] if row.get('active')], ['Kelola Aslab'])
+        self.assertContains(replacement_response, '<details name="aslab-sidebar" open>')
 
     def test_master_akademik_admin_hanya_muncul_di_halaman_pengaturan(self):
         self.pengguna.role = 'admin'

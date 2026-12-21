@@ -121,6 +121,7 @@ SIDEBAR_LINKS = [
             },
             {
                 'title': 'Nilai & Absensi Mahasiswa',
+                'laboran_section': 'praktikum',
                 'icon': 'clipboard-pen-line',
                 'url': 'asleb:praktikum_mahasiswa_list',
                 'namespace': 'asleb',
@@ -135,6 +136,7 @@ SIDEBAR_LINKS = [
             },
             {
                 'title': 'Arsip Rekap Nilai',
+                'laboran_section': 'praktikum',
                 'icon': 'archive',
                 'url': 'asleb:praktikum_nilai_arsip_list',
                 'namespace': 'asleb',
@@ -144,6 +146,7 @@ SIDEBAR_LINKS = [
             },
             {
                 'title': 'Laporan Praktikum',
+                'laboran_section': 'praktikum',
                 'icon': 'file-up',
                 'url': 'asleb:laporan_tugas_list',
                 'namespace': 'asleb',
@@ -158,6 +161,7 @@ SIDEBAR_LINKS = [
             },
             {
                 'title': 'Data Aslab',
+                'laboran_section': 'aslab',
                 'icon': 'contact-round',
                 'url': 'asleb:asleb_list',
                 'namespace': 'asleb',
@@ -169,6 +173,7 @@ SIDEBAR_LINKS = [
             },
             {
                 'title': 'Pergantian Aslab',
+                'laboran_section': 'aslab',
                 'icon': 'refresh-cw',
                 'url': 'pendaftaran_asleb:replacement_list',
                 'namespace': 'pendaftaran_asleb',
@@ -180,6 +185,7 @@ SIDEBAR_LINKS = [
             },
             {
                 'title': 'Pendaftaran Aslab',
+                'laboran_section': 'aslab',
                 'icon': 'user-round-plus',
                 'url': 'pendaftaran_asleb:pendaftaran_list',
                 'namespace': 'pendaftaran_asleb',
@@ -255,6 +261,25 @@ def _set_active(item, current_namespace, current_url_name):
     return bool(item.get('namespace') and item['namespace'] == current_namespace)
 
 
+def _laboran_aslab_rows(children):
+    sections = {
+        'praktikum': {'title': 'Praktikum Mahasiswa', 'icon': 'graduation-cap', 'links': []},
+        'aslab': {'title': 'Kelola Aslab', 'icon': 'users-round', 'links': []},
+    }
+    rows = []
+    for child in children:
+        section = sections.get(child.get('laboran_section'))
+        if section is None:
+            rows.append(child)
+            continue
+        if not section['links']:
+            rows.append(section)
+        section['links'].append(child)
+        if child['active']:
+            section['active'] = True
+    return rows
+
+
 def dashboard_sidebar(request):
     current_namespace = getattr(request.resolver_match, 'namespace', '')
     current_url_name = getattr(request.resolver_match, 'url_name', '')
@@ -291,6 +316,8 @@ def dashboard_sidebar(request):
                 continue
             item = link.copy()
             item['children'] = children
+            if role == LABORAN_ROLE and link['namespace'] == 'asisten_laboratorium':
+                item['rows'] = _laboran_aslab_rows(children)
             item['active'] = any(child['active'] for child in children)
             item['expanded'] = item['active']
             item.update(TONES['teal'] if item['active'] else TONES['gray'])

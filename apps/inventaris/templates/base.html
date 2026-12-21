@@ -1979,6 +1979,9 @@
         }
 
         [data-sidebar-compact-submenu] {
+            max-height: calc(100vh - 24px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
             background: var(--dashboard-topbar-bg) !important;
             border-color: var(--dashboard-sidebar-border) !important;
             color: var(--dashboard-sidebar-link-text) !important;
@@ -2011,6 +2014,62 @@
         [data-sidebar-compact-submenu] a[data-active="true"] span:first-child {
             background: var(--dashboard-sidebar-active-icon-bg);
             color: var(--dashboard-sidebar-active-icon-text);
+        }
+
+        body:has([data-app-content]) #dashboard-sidebar [data-sidebar-submenu]:has([data-aslab-menu]) {
+            margin-left: .5rem !important;
+            padding-left: .25rem;
+            background: transparent !important;
+        }
+
+        [data-aslab-menu] :is(a, summary) {
+            display: flex;
+            align-items: center;
+            gap: .625rem;
+            min-height: 44px;
+            padding: .5rem .625rem;
+            border-radius: 8px;
+            font-size: .875rem;
+            font-weight: 600;
+            line-height: 1.35;
+            list-style: none;
+            cursor: pointer;
+            color: var(--dashboard-sidebar-link-text);
+        }
+
+        [data-aslab-menu] summary::-webkit-details-marker { display: none; }
+        [data-aslab-menu] :is(a, summary):hover { background: var(--dashboard-sidebar-hover-icon-bg); }
+        [data-aslab-menu] :is(a, summary)[data-active="true"] {
+            color: var(--dashboard-text-main);
+            background: var(--dashboard-sidebar-subtle-bg);
+        }
+        [data-aslab-menu] [data-lucide] {
+            flex: none;
+            width: 1.1rem;
+            height: 1.1rem;
+            color: var(--dashboard-sidebar-icon-text);
+        }
+        [data-aslab-menu] summary [data-lucide="chevron-down"] {
+            margin-left: auto;
+            width: .9rem;
+        }
+        [data-aslab-menu] details[open] [data-lucide="chevron-down"] { transform: rotate(180deg); }
+        [data-aslab-menu] details a {
+            margin-left: 1.25rem;
+            font-size: .8125rem;
+            font-weight: 500;
+        }
+        [data-aslab-menu] details a[aria-current] { font-weight: 700; }
+        #dashboard-sidebar [data-aslab-menu] :is(a, summary) {
+            transform: none !important;
+        }
+        #dashboard-sidebar [data-aslab-menu] a[data-active="false"] {
+            color: var(--dashboard-sidebar-link-text) !important;
+        }
+        @media (max-height: 380px) {
+            [data-sidebar-compact-submenu] [data-aslab-menu] :is(a, summary) {
+                min-height: 39px;
+            }
         }
 
         body:has([data-app-content]) #dashboard-sidebar [data-sidebar-rail-logout] {
