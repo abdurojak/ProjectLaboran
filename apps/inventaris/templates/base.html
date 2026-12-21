@@ -2371,8 +2371,8 @@
         }
     </style>
     {% if current_pengguna %}
-    <link rel="stylesheet" href="{% static 'core/css/celebrations.css' %}?v=2">
-    <script defer src="{% static 'core/celebrations.js' %}?v=2"></script>
+    <link rel="stylesheet" href="{% static 'core/css/celebrations.css' %}?v=3">
+    <script defer src="{% static 'core/celebrations.js' %}?v=3"></script>
     {% endif %}
 </head>
 <body>
@@ -3009,9 +3009,10 @@
             const labbotPetSprite = document.querySelector('[data-labbot-pet-sprite]');
             const labbotPetBubble = document.querySelector('[data-labbot-pet-bubble]');
             const labbotPetBubbleMessage = document.querySelector('[data-labbot-pet-bubble-message]');
+            let syncPetMotion;
 
             if (labbotPet && labbotPetSprite) {
-                const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
                 const spriteContext = labbotPetSprite.getContext ? labbotPetSprite.getContext('2d') : null;
                 const spriteSheet = new Image();
                 spriteSheet.decoding = 'async';
@@ -3028,6 +3029,7 @@
                 let costume;
                 function loadSprite() {
                     if (!spriteContext) return;
+                    stopPetMotion();
                     costume = costumes[document.documentElement.dataset.season];
                     labbotPet.classList.remove('has-costume');
                     if (!costume && !showSprite.matches) return;
@@ -3048,7 +3050,24 @@
                     wait: {row: 6, frames: [0, 1, 2, 3, 4, 5, 4, 3], delay: 155, loops: 1},
                     working: {row: 7, frames: [0, 1, 2, 3, 4, 5, 4, 3], delay: 135, loops: 2},
                     review: {row: 8, frames: [0, 1, 2, 3, 4, 5, 4, 3], delay: 150, loops: 1},
+                    peek: {row: 9, frames: [0, 1, 2, 3, 4, 5, 6, 7, 7, 5, 3, 1, 0], delay: 95, loops: 1},
+                    curious: {row: 10, frames: [0, 1, 2, 2, 1, 0], delay: 145, loops: 1},
                 };
+                // Costumes are single illustrations. Animate the canvas, not the chat hit target.
+                const gestures = {
+                    idle: ['translateY(-5%)', 'translateY(-2%)', 'translateY(-6%)'],
+                    wave: ['rotate(-9deg)', 'rotate(3deg)', 'rotate(-7deg)', 'rotate(2deg)'],
+                    jump: ['scale(1.05,.92)', 'translateY(-14%) scale(.98,1.03)', 'scale(1.04,.94)', 'translateY(-4%)'],
+                    failed: ['translateX(-4%)', 'translateX(3%)', 'translateX(-3%)', 'translateX(2%)'],
+                    peek: ['translateX(-8%) rotate(-8deg)', 'translateX(-8%) rotate(-8deg)', 'rotate(2deg)'],
+                    curious: ['rotate(-8deg) scale(1.04)', 'rotate(-8deg)', 'rotate(3deg)'],
+                    wait: ['scaleY(.92)', 'scaleY(1.02)', 'scaleY(.95)'],
+                    working: ['rotate(-4deg) scaleY(.95)', 'rotate(3deg)', 'rotate(-4deg) scaleY(.95)'],
+                    review: ['rotate(-5deg)', 'rotate(4deg)', 'rotate(-2deg)'],
+                };
+                const idleChoices = ['idle', 'wave', 'peek', 'wait', 'curious', 'jump', 'review'];
+                let lastIdle;
+                let gesture;
                 let sequenceTimer = null;
                 let idleTimer = null;
                 let bubbleTimer = null;
@@ -3060,14 +3079,8 @@
                     if (!spriteContext || !spriteSheet.complete || !spriteSheet.naturalWidth) return;
                     spriteContext.clearRect(0, 0, 192, 208);
                     if (costume) {
-                        // Pivot at the boots for gestures.
-                        const motion = reducedMotion ? 0 : Math.sin(frame.column * Math.PI / 6);
-                        spriteContext.save();
-                        spriteContext.translate(96, 204 - (row === 4 ? motion * 17 : 0));
-                        spriteContext.rotate(motion * (row === 3 ? -0.14 : row === 5 ? 0.10 : 0.035));
                         spriteContext.drawImage(spriteSheet, costume.left || 0, 0,
-                            costume.width || spriteSheet.naturalWidth, spriteSheet.naturalHeight, -80, -192, 160, 192);
-                        spriteContext.restore();
+                            costume.width || spriteSheet.naturalWidth, spriteSheet.naturalHeight, 16, 12, 160, 192);
                         return;
                     }
                     spriteContext.drawImage(
@@ -3083,10 +3096,17 @@
                     );
                 }
 
-                function clearPetTimers() {
+                function canAnimate() {
+                    return !reducedMotion.matches && !document.hidden && !helpOpen.closest('[data-help-floating]').hidden
+                        && (showSprite.matches || costume) && spriteSheet.complete && spriteSheet.naturalWidth;
+                }
+
+                function stopPetMotion() {
                     window.clearTimeout(sequenceTimer);
                     window.clearTimeout(idleTimer);
-                    window.clearTimeout(bubbleTimer);
+                    gesture?.cancel();
+                    isPlaying = false;
+                    labbotPet.classList.remove('is-bobbing', 'is-alerting');
                 }
 
                 function showPetBubble(payload) {
@@ -3138,18 +3158,35 @@
 
                 function scheduleIdle() {
                     window.clearTimeout(idleTimer);
-                    if (reducedMotion) return;
+                    if (!canAnimate()) return;
                     idleTimer = window.setTimeout(function () {
-                        const choices = ['idle', 'blink', 'wave', 'wait', 'review'];
-                        playPetSequence(choices[Math.floor(Math.random() * choices.length)]);
-                    }, 2400 + Math.floor(Math.random() * 3400));
+                        const choices = idleChoices.filter(name => name !== lastIdle);
+                        if (!costume && lastIdle !== 'blink') choices.push('blink');
+                        lastIdle = choices[Math.floor(Math.random() * choices.length)];
+                        playPetSequence(lastIdle);
+                    }, 950 + Math.random() * 1350);
                 }
 
                 function playPetSequence(name, force) {
+                    if (!canAnimate()) return;
                     const sequence = sequences[name] || sequences.idle;
                     if (isPlaying && name !== 'wave' && !force) return;
+                    window.clearTimeout(idleTimer);
                     window.clearTimeout(sequenceTimer);
                     isPlaying = true;
+                    if (costume) {
+                        gesture?.cancel();
+                        const steps = gestures[name] || gestures.idle;
+                        gesture = labbotPetSprite.animate(
+                            ['none', ...steps, 'none'].map(transform => ({transform, easing: 'ease-in-out'})),
+                            {duration: Math.max(1000, steps.length * 330)}
+                        );
+                        gesture.onfinish = () => {
+                            isPlaying = false;
+                            scheduleIdle();
+                        };
+                        return;
+                    }
                     labbotPet.classList.toggle('is-bobbing', name === 'idle' || name === 'blink');
 
                     const totalFrames = sequence.frames.length * sequence.loops;
@@ -3172,9 +3209,14 @@
                     tick();
                 }
 
+                syncPetMotion = function () {
+                    stopPetMotion();
+                    setPetFrame(0, 6);
+                    if (canAnimate()) playPetSequence('wave');
+                };
                 spriteSheet.addEventListener('load', function () {
                     labbotPet.classList.toggle('has-costume', Boolean(costume));
-                    setPetFrame(frame.row, frame.column);
+                    syncPetMotion();
                 });
                 spriteSheet.addEventListener('error', function () {
                     if (!costume) return;
@@ -3182,11 +3224,11 @@
                     if (showSprite.matches) spriteSheet.src = "{% static 'core/img/labbot-spritesheet.png' %}";
                 });
                 showSprite.addEventListener('change', loadSprite);
+                reducedMotion.addEventListener('change', syncPetMotion);
+                document.addEventListener('visibilitychange', syncPetMotion);
                 document.addEventListener('labhub:season', loadSprite);
                 loadSprite();
-                setPetFrame(0, 6);
-                if (!reducedMotion) {
-                    scheduleIdle();
+                if (spriteContext) {
                     labbotPet.addEventListener('pointerenter', function () {
                         playPetSequence('wave');
                     });
@@ -3194,22 +3236,21 @@
                         playPetSequence('wave');
                     });
                     document.addEventListener('labhub:realtime', function (event) {
-                        if (event.detail && event.detail.silent) return;
+                        if (!canAnimate() || event.detail?.silent) return;
                         labbotPet.classList.remove('is-alerting');
                         void labbotPet.offsetWidth;
                         labbotPet.classList.add('is-alerting');
-                        playPetSequence(resolvePetSequenceForPayload(event.detail || {}));
+                        playPetSequence(resolvePetSequenceForPayload(event.detail || {}), true);
                     });
                     document.addEventListener('labhub:pet:activity', function (event) {
                         playPetSequence(resolvePetSequenceForActivity(event.detail || {}), true);
                     });
                     document.addEventListener('labhub:pet:error', function () {
-                        playPetSequence('failed');
+                        playPetSequence('failed', true);
                     });
                     document.addEventListener('labhub:pet:success', function () {
-                        playPetSequence('jump');
+                        playPetSequence('jump', true);
                     });
-                    window.addEventListener('beforeunload', clearPetTimers);
                 }
 
                 document.addEventListener('labhub:realtime', function (event) {
@@ -3331,7 +3372,9 @@
                     if (!helpMessages) return;
                     const rawName = (helpDialog.dataset.helpUserName || 'Pengguna').trim();
                     const firstName = rawName.split(/\s+/).filter(Boolean)[0] || rawName || 'Pengguna';
-                    const greeting = document.querySelector('[data-season-greeting]')?.textContent || 'Halo';
+                    const greeting = document.documentElement.dataset.season === 'ramadan'
+                        ? 'Selamat menunaikan ibadah puasa'
+                        : document.querySelector('[data-season-greeting]')?.textContent || 'Halo';
                     helpMessages.innerHTML = '';
                     appendHelpMessage(
                         'bot',
@@ -3347,6 +3390,7 @@
                 function openHelpDialog() {
                     resetHelpDialogMessages();
                     helpOpen.closest('[data-help-floating]').hidden = true;
+                    syncPetMotion?.();
                     helpOpen.setAttribute('aria-expanded', 'true');
                     helpDialog.classList.remove('hidden');
                     helpDialog.classList.add('flex');
@@ -3359,6 +3403,7 @@
                     helpDialog.classList.add('hidden');
                     helpDialog.classList.remove('flex');
                     helpOpen.closest('[data-help-floating]').hidden = false;
+                    syncPetMotion?.();
                     helpOpen.setAttribute('aria-expanded', 'false');
                     helpOpen.focus({preventScroll: true});
                     resetHelpDialogMessages();

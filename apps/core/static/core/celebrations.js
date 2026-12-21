@@ -6,7 +6,7 @@
         natal: 'Selamat Natal',
         merdeka: 'Dirgahayu Indonesia',
         imlek: 'Selamat Tahun Baru Imlek',
-        ramadan: 'Selamat menunaikan ibadah puasa',
+        ramadan: 'Marhaban ya Ramadan',
         lebaran: 'Selamat Idulfitri',
     };
 
